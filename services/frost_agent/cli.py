@@ -43,7 +43,8 @@ def cmd_demo(args) -> int:
 def cmd_agent(args) -> int:
     from .agent import build_agent
 
-    result = build_agent()(
+    # callback_handler=None stops Strands from streaming output; we print the result once.
+    result = build_agent(callback_handler=None)(
         f"Check tonight's frost risk for field {args.field_id}"
         + (f" using the '{args.scenario}' demo scenario." if args.scenario else ".")
     )

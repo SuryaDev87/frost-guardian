@@ -26,4 +26,26 @@ Run the AI agent: install Ollama, `ollama pull llama3.1`, then
 `python -m frost_agent.cli agent <field_id> --scenario frost`.
 Test the model's Hindi and tool-calling before trusting it.
 
+Run the AI agent with Google Gemini (cloud API, no Ollama or local model):
+
+```powershell
+pip install -e ".[gemini]"
+$env:GEMINI_API_KEY = "<your key>"
+$env:FG_MODEL_PROVIDER = "gemini"
+$env:FG_MODEL_ID = "gemini-2.5-flash"   # optional; this is the default
+python -m frost_agent.cli agent <field_id> --scenario frost
+```
+
+`GEMINI_API_KEY` comes from Google AI Studio. Never commit the key. Gemini is a cloud API:
+usage and free-tier quotas are controlled by Google's free-tier limits and billing policies.
+API usage is not guaranteed to be free.
+
+Tested: a manual integration test succeeded on 2026-12-17 with `FG_MODEL_PROVIDER=gemini`,
+`FG_MODEL_ID=gemini-3.5-flash-lite`, field `8ef1a744`, and `--scenario frost`. All four tools
+were invoked. The automated tests use a mocked Gemini model and make no real API calls.
+
+Provider selection uses `FG_MODEL_PROVIDER` (`ollama`, `bedrock` or `gemini`) and `FG_MODEL_ID`.
+If `FG_MODEL_PROVIDER=gemini` and `GEMINI_API_KEY` is missing, the agent stops with a clear error
+and does not fall back to another provider.
+
 On AWS this service is meant to run as a small always-on container (Lightsail or ECS Fargate).
