@@ -1,7 +1,9 @@
 import { Bell, Check, CircleAlert, Clock, Info } from 'lucide-react'
+import { useState } from 'react'
 import { useI18n } from '../i18n'
 import { useAppData } from '../state/AppDataContext'
-import { Badge, Card, EmptyState, LoadingBlock, PageHeader } from '../components/ui'
+import { Badge, Button, Card, EmptyState, LoadingBlock, PageHeader } from '../components/ui'
+import { dataAdapter } from '../services/adapter'
 import { formatDateTime } from '../lib/format'
 import {
   ackKey,
@@ -21,7 +23,22 @@ const stepKeys = [
 
 export function AlertsPage() {
   const { t, language } = useI18n()
-  const { alerts, loadingFields, isDemo } = useAppData()
+  const { alerts, loadingFields, isDemo, refresh } = useAppData()
+  const [acking, setAcking] = useState<string | null>(null)
+  const [ackError, setAckError] = useState<string | null>(null)
+
+  async function acknowledge(alertId: string) {
+    setAcking(alertId)
+    setAckError(null)
+    try {
+      await dataAdapter.acknowledgeAlert(alertId)
+      refresh()
+    } catch (err) {
+      setAckError(err instanceof Error ? err.message : t('common.errorBody'))
+    } finally {
+      setAcking(null)
+    }
+  }
 
   if (loadingFields) return <LoadingBlock label={t('common.loading')} />
 
@@ -63,6 +80,12 @@ export function AlertsPage() {
               {isDemo ? t('alerts.demoNote') : t('alerts.liveNote')}
             </p>
           </div>
+
+          {ackError ? (
+            <p role="alert" className="rounded-2xl bg-red-50 p-3.5 text-sm font-semibold text-danger-700">
+              {ackError}
+            </p>
+          ) : null}
 
           <ul className="space-y-4">
             {alerts.alerts.map((alert) => (
@@ -131,6 +154,18 @@ export function AlertsPage() {
                       <dd className="mt-0.5 font-semibold">{t(escalationKey(alert.escalation))}</dd>
                     </div>
                   </dl>
+                  {!isDemo && alert.acknowledgement === 'awaiting' ? (
+                    <div className="mt-4">
+                      <Button
+                        variant="secondary"
+                        disabled={acking === alert.id}
+                        onClick={() => acknowledge(alert.id)}
+                      >
+                        <Check size={16} aria-hidden="true" />
+                        {acking === alert.id ? t('alerts.acknowledging') : t('alerts.ackButton')}
+                      </Button>
+                    </div>
+                  ) : null}
                 </Card>
               </li>
             ))}

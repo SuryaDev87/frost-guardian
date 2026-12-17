@@ -1,11 +1,16 @@
 """AWS Lambda entry point for the field registry (API Gateway HTTP API, payload v2).
 
-POST /fields              register a field
-GET  /fields              list fields
-GET  /fields/{field_id}   fetch one field
+POST  /fields              register a field
+GET   /fields              list fields
+GET   /fields/{field_id}   fetch one field (includes family contact details)
+PATCH /fields/{field_id}   update field or contact details
 """
 
+from __future__ import annotations
+
+import base64
 import json
+import re
 
 try:
     import core
@@ -21,17 +26,59 @@ def _response(status: int, body) -> dict:
     }
 
 
+def _body(event) -> dict:
+    raw = event.get("body") or "{}"
+    if event.get("isBase64Encoded"):
+        raw = base64.b64decode(raw).decode("utf-8")
+    payload = json.loads(raw)
+    if not isinstance(payload, dict):
+        raise ValueError("body must be a JSON object")
+    return payload
+
+
+def _route(event) -> str:
+    route = event.get("routeKey", "")
+    if route:
+        return route
+    method = event.get("httpMethod") or event.get("requestContext", {}).get("http", {}).get(
+        "method", ""
+    )
+    path = event.get("path") or event.get("rawPath") or ""
+    if method == "POST" and path == "/fields":
+        return "POST /fields"
+    if method == "GET" and path == "/fields":
+        return "GET /fields"
+    if method == "GET" and re.fullmatch(r"/fields/[A-Za-z0-9_-]+", path):
+        return "GET /fields/{field_id}"
+    if method == "PATCH" and re.fullmatch(r"/fields/[A-Za-z0-9_-]+", path):
+        return "PATCH /fields/{field_id}"
+    if method == "PUT" and re.fullmatch(r"/fields/[A-Za-z0-9_-]+", path):
+        return "PATCH /fields/{field_id}"
+    return route
+
+
+def _path_id(event) -> str:
+    path_id = (event.get("pathParameters") or {}).get("field_id")
+    if path_id:
+        return path_id
+    path = event.get("path") or event.get("rawPath") or ""
+    return path.rsplit("/", 1)[-1]
+
+
 def lambda_handler(event, context=None, store=None):
     store = store or core.get_store()
-    route = event.get("routeKey", "")
+    route = _route(event)
     try:
         if route == "POST /fields":
-            return _response(201, store.create(json.loads(event.get("body") or "{}")))
+            return _response(201, store.create(_body(event)))
         if route == "GET /fields":
             return _response(200, store.list())
         if route == "GET /fields/{field_id}":
-            field = store.get((event.get("pathParameters") or {}).get("field_id", ""))
+            field = store.get(_path_id(event))
+            return _response(200, field) if field else _response(404, {"error": "not found"})
+        if route == "PATCH /fields/{field_id}":
+            field = store.update(_path_id(event), _body(event))
             return _response(200, field) if field else _response(404, {"error": "not found"})
         return _response(404, {"error": f"no route for '{route}'"})
-    except (core.ValidationError, json.JSONDecodeError) as exc:
+    except (core.ValidationError, json.JSONDecodeError, ValueError) as exc:
         return _response(400, {"error": str(exc)})

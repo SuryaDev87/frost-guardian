@@ -1,10 +1,12 @@
 openapi: 3.0.3
 info:
   title: Frost Guardian API
-  version: 0.1.0
+  version: 0.2.0
   description: >
     HTTP contracts between services. The agent talks to these endpoints in cloud mode
-    (FG_MODE=cloud); in local mode the same operations are called in-process.
+    (FG_MODE=cloud); locally the same operations run in-process or through
+    scripts/local_api.py. Alert delivery statuses are honest: `queued` with
+    simulated=true means a local outbox file, never a real delivery.
 paths:
   /forecast:
     get:
@@ -12,22 +14,31 @@ paths:
       parameters:
         - { name: lat, in: query, schema: { type: number } }
         - { name: lon, in: query, schema: { type: number } }
-        - { name: hours, in: query, schema: { type: integer, default: 18 } }
-        - { name: scenario, in: query, schema: { type: string, enum: [frost, mild, borderline] },
-            description: Demo data instead of a real forecast }
+        - { name: hours, in: query, schema: { type: integer, default: 18, minimum: 1, maximum: 48 } }
+        - name: scenario
+          in: query
+          schema: { type: string, enum: [frost, mild, borderline] }
+          description: Explicit demo data instead of a real forecast (local demos only)
       responses:
-        "200": { description: Normalised forecast, content: { application/json: {} } }
+        "200":
+          description: Normalised forecast
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Forecast" }
+        "400": { description: Invalid query parameters }
+        "502": { description: Weather provider unavailable or returned invalid data }
   /risk/evaluate:
     post:
       summary: Score frost risk and decide whether to alert (risk engine)
       requestBody:
+        required: true
         content:
           application/json:
             schema:
               type: object
               required: [forecast, crop, stage]
               properties:
-                forecast: { type: object }
+                forecast: { $ref: "#/components/schemas/Forecast" }
                 crop: { type: string, example: mustard }
                 stage: { type: string, example: flowering }
                 is_recheck: { type: boolean, default: false }
@@ -39,17 +50,280 @@ paths:
               schema:
                 type: object
                 properties:
-                  risk: { type: object }
+                  risk: { $ref: "#/components/schemas/Risk" }
                   decision: { type: string, enum: [alert, recheck, ignore] }
+                  risk_level: { type: string, enum: [safe, watch, warning] }
+        "400": { description: Invalid crop, stage, forecast or body }
   /fields:
-    post: { summary: Register a field (field registry), responses: { "201": { description: Created } } }
-    get: { summary: List fields, responses: { "200": { description: OK } } }
+    post:
+      summary: Register a field (field registry)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/FieldInput" }
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Field" }
+        "400": { description: Validation error }
+    get:
+      summary: List fields (includes family contact details for the dashboard)
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Field" }
   /fields/{field_id}:
     get:
-      summary: Fetch one field
+      summary: Fetch one field, including family contact details
       parameters: [{ name: field_id, in: path, required: true, schema: { type: string } }]
-      responses: { "200": { description: OK }, "404": { description: Not found } }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Field" }
+        "404": { description: Not found }
+    patch:
+      summary: Update field or contact details
+      parameters: [{ name: field_id, in: path, required: true, schema: { type: string } }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/FieldUpdate" }
+      responses:
+        "200":
+          description: Updated field
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Field" }
+        "400": { description: Validation error }
+        "404": { description: Not found }
+  /alerts:
+    post:
+      summary: Create an alert for a risk decision and try delivery once
+      description: >
+        Safety rule: only decision `alert` is accepted. Duplicate requests for the same
+        field and cycle return the existing alert with duplicate=true and do not send again.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [field, risk, decision]
+              properties:
+                field: { $ref: "#/components/schemas/Field" }
+                risk: { $ref: "#/components/schemas/Risk" }
+                decision: { type: string, enum: [alert] }
+                note: { type: string }
+                cycle_key: { type: string, description: Deduplication key, usually the night or worst_hour }
+      responses:
+        "201":
+          description: Alert created and delivery attempted
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Alert" }
+        "200":
+          description: Duplicate alert returned without another delivery
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Alert" }
+        "400": { description: Invalid body or non-alert decision }
+    get:
+      summary: List alert history (newest first)
+      parameters:
+        - { name: field_id, in: query, schema: { type: string } }
+      responses:
+        "200":
+          description: Alert history
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  count: { type: integer }
+                  alerts:
+                    type: array
+                    items: { $ref: "#/components/schemas/Alert" }
+  /alerts/{alert_id}:
+    get:
+      summary: Fetch one alert with delivery, acknowledgement and escalation state
+      parameters: [{ name: alert_id, in: path, required: true, schema: { type: string } }]
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Alert" }
+        "404": { description: Not found }
+  /alerts/{alert_id}/ack:
+    post:
+      summary: Record a parent/farmer acknowledgement (prevents escalation)
+      parameters: [{ name: alert_id, in: path, required: true, schema: { type: string } }]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                text: { type: string, maxLength: 500 }
+                source: { type: string, default: api }
+      responses:
+        "200":
+          description: Updated alert
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Alert" }
+        "404": { description: Not found }
+  /alerts/{alert_id}/escalate:
+    post:
+      summary: Request escalation if delivery succeeded, no reply arrived and wait ended
+      parameters: [{ name: alert_id, in: path, required: true, schema: { type: string } }]
+      responses:
+        "200":
+          description: Escalation attempted; escalated=true only when sent
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Alert" }
+        "404": { description: Not found }
+        "409": { description: Safety rule refused escalation }
+  /risk-evaluations:
+    post:
+      summary: Save the latest risk evaluation for a field
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [field_id, evaluation]
+              properties:
+                field_id: { type: string }
+                evaluation: { $ref: "#/components/schemas/Evaluation" }
+                context: { type: object }
+      responses:
+        "200": { description: Saved }
+        "400": { description: Validation error }
+  /risk-evaluations/{field_id}:
+    get:
+      summary: Fetch the latest risk evaluation for a field
+      parameters: [{ name: field_id, in: path, required: true, schema: { type: string } }]
+      responses:
+        "200": { description: Saved evaluation }
+        "404": { description: Not found }
   /notify/alert:
-    post: { summary: Send the frost alert to the parent (notifier), responses: { "200": { description: Sent } } }
+    post:
+      summary: Legacy direct frost alert delivery (notifier)
+      responses: { "200": { description: Delivery result (simulated when channel=outbox) } }
   /notify/escalation:
-    post: { summary: Tell the child the parent has not replied, responses: { "200": { description: Sent } } }
+    post:
+      summary: Legacy direct escalation delivery (notifier)
+      responses: { "200": { description: Delivery result (simulated when channel=outbox) } }
+components:
+  schemas:
+    FieldInput:
+      type: object
+      required: [child_name, parent_name, crop, stage, lat, lon]
+      properties:
+        name: { type: string, maxLength: 100 }
+        child_name: { type: string }
+        parent_name: { type: string }
+        crop: { type: string, enum: [mustard, potato, wheat] }
+        stage:
+          type: string
+          enum: [seedling, flowering, pod_filling, vegetative, tuber_bulking, tillering, grain_filling]
+        lat: { type: number, minimum: -90, maximum: 90 }
+        lon: { type: number, minimum: -180, maximum: 180 }
+        language: { type: string, enum: [en, hi], default: hi }
+        contact_phone: { type: string, example: "+91 90000 00000" }
+        parent_chat_id: { type: string }
+        child_chat_id: { type: string }
+    Field:
+      allOf:
+        - $ref: "#/components/schemas/FieldInput"
+        - type: object
+          required: [field_id]
+          properties:
+            field_id: { type: string }
+    FieldUpdate:
+      type: object
+      minProperties: 1
+      properties:
+        name: { type: string }
+        parent_name: { type: string }
+        child_name: { type: string }
+        crop: { type: string }
+        stage: { type: string }
+        lat: { type: number }
+        lon: { type: number }
+        contact_phone: { type: string }
+        parent_chat_id: { type: string }
+        child_chat_id: { type: string }
+    Forecast:
+      type: object
+      properties:
+        lat: { type: number }
+        lon: { type: number }
+        source: { type: string }
+        hours:
+          type: array
+          items:
+            type: object
+            properties:
+              time: { type: string }
+              temperature_c: { type: number, nullable: true }
+              dew_point_c: { type: number, nullable: true }
+              wind_kmh: { type: number, nullable: true }
+              cloud_cover_pct: { type: number, nullable: true }
+              humidity_pct: { type: number, nullable: true }
+    Risk:
+      type: object
+      properties:
+        score: { type: number }
+        confidence: { type: string, enum: [low, medium, high] }
+        worst_hour: { type: string }
+        min_temp_c: { type: number }
+        effective_min_c: { type: number }
+        critical_c: { type: number }
+        crop: { type: string }
+        stage: { type: string }
+        reasons: { type: array, items: { type: string } }
+    Evaluation:
+      type: object
+      properties:
+        risk: { $ref: "#/components/schemas/Risk" }
+        decision: { type: string, enum: [alert, recheck, ignore] }
+    Alert:
+      type: object
+      properties:
+        id: { type: string }
+        field_id: { type: string }
+        field_name: { type: string }
+        crop: { type: string }
+        stage: { type: string }
+        decision: { type: string, enum: [alert] }
+        severity: { type: string, enum: [critical, warning, info] }
+        status:
+          type: string
+          enum: [pending, queued, delivered, acknowledged, escalated, failed]
+        created_at: { type: string, format: date-time }
+        channel: { type: string, nullable: true, example: outbox }
+        delivery_status: { type: string, enum: [pending, queued, delivered, failed] }
+        simulated: { type: boolean, description: True for local outbox, never a real delivery }
+        acknowledgement_status: { type: string, enum: [pending, acknowledged] }
+        acknowledged_at: { type: string, format: date-time, nullable: true }
+        escalation_status:
+          type: string
+          enum: [pending, sending, sent, failed, cancelled, blocked]
+        escalation_sent_at: { type: string, format: date-time, nullable: true }
+        reply_wait_seconds: { type: number }
+        message: { type: string }
+        risk: { $ref: "#/components/schemas/Risk" }

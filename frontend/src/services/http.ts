@@ -1,18 +1,22 @@
 import type {
+  AckState,
   AlertFeed,
+  AlertRecord,
   DataAdapter,
+  DeliveryState,
   DemoScenario,
+  EscalationState,
   Evaluation,
   Field,
   FieldInput,
+  FieldUpdate,
   Forecast,
 } from './types'
 
 /**
- * HTTP adapter for the existing Frost Guardian API (contracts/openapi.yaml).
- * Endpoints used: GET/POST /fields, GET /fields/{id}, GET /forecast, POST /risk/evaluate.
- * Missing endpoints: alert history, reply status, contact editing. The UI shows honest
- * "not available" states for those. No secrets belong in this file.
+ * HTTP adapter for the Frost Guardian API (contracts/openapi.yaml).
+ * Endpoints used: GET/POST/PATCH /fields, GET /forecast, POST /risk/evaluate,
+ * GET /alerts, POST /alerts/{id}/ack. No secrets belong in this file.
  */
 
 const LABELS_KEY = 'fg.api.fieldLabels.v1'
@@ -83,6 +87,7 @@ function writeLabels(labels: LocalLabels) {
 
 interface BackendField {
   field_id: string
+  name?: string
   child_name: string
   parent_name: string
   crop: string
@@ -92,6 +97,7 @@ interface BackendField {
   language?: string
   parent_chat_id?: string
   child_chat_id?: string
+  contact_phone?: string
 }
 
 function titleCase(value: string): string {
@@ -102,8 +108,75 @@ function withLabel(field: BackendField, labels: LocalLabels): Field {
   const local = labels[field.field_id] ?? {}
   return {
     ...field,
-    name: local.name ?? `${titleCase(field.crop)} field`,
-    contact_phone: local.contact_phone,
+    name: field.name ?? local.name ?? `${titleCase(field.crop)} field`,
+    contact_phone: field.contact_phone ?? local.contact_phone,
+  }
+}
+
+interface BackendAlert {
+  id: string
+  field_id: string
+  field_name?: string
+  crop?: string
+  decision: 'alert' | 'recheck' | 'ignore'
+  severity?: 'critical' | 'warning' | 'info'
+  created_at: string
+  channel?: string | null
+  delivery_status?: string
+  acknowledgement_status?: string
+  escalation_status?: string
+  message?: string
+  simulated?: boolean
+}
+
+function mapDelivery(raw: BackendAlert): DeliveryState {
+  if (raw.delivery_status === 'queued') return 'queued'
+  if (raw.simulated || raw.channel === 'outbox') return 'simulated_outbox'
+  if (raw.delivery_status === 'delivered') return 'delivered'
+  if (raw.delivery_status === 'failed') return 'failed'
+  if (raw.delivery_status === 'pending') return 'pending'
+  if (raw.delivery_status === 'not_sent') return 'not_sent'
+  return 'unknown'
+}
+
+function mapAck(raw: BackendAlert): AckState {
+  if (raw.acknowledgement_status === 'acknowledged') return 'confirmed'
+  if (raw.acknowledgement_status === 'pending') return 'awaiting'
+  if (raw.acknowledgement_status === 'not_applicable') return 'not_applicable'
+  return 'unknown'
+}
+
+function mapEscalation(raw: BackendAlert): EscalationState {
+  if (raw.escalation_status === 'sent') return 'escalated'
+  if (raw.escalation_status === 'failed') return 'failed'
+  if (raw.escalation_status === 'cancelled' || raw.escalation_status === 'blocked') {
+    return 'not_needed'
+  }
+  if (raw.escalation_status === 'pending') return 'waiting_period'
+  return 'unknown'
+}
+
+function mapAlert(raw: BackendAlert): AlertRecord {
+  const channel =
+    raw.channel === 'outbox'
+      ? 'Local outbox (simulated)'
+      : raw.channel === 'telegram'
+        ? 'Telegram'
+        : (raw.channel ?? 'Not sent yet')
+  return {
+    id: raw.id,
+    field_id: raw.field_id,
+    field_name: raw.field_name ?? `${titleCase(raw.crop ?? 'Field')} field`,
+    crop: raw.crop ?? '',
+    decision: raw.decision,
+    severity: raw.severity ?? 'info',
+    created_at: raw.created_at,
+    channel,
+    delivery: mapDelivery(raw),
+    acknowledgement: mapAck(raw),
+    escalation: mapEscalation(raw),
+    message: raw.message ?? '',
+    simulated: Boolean(raw.simulated),
   }
 }
 
@@ -129,6 +202,7 @@ export const apiAdapter: DataAdapter = {
 
   async createField(input: FieldInput) {
     const payload = {
+      name: input.name.trim(),
       child_name: input.child_name,
       parent_name: input.parent_name,
       crop: input.crop,
@@ -136,6 +210,7 @@ export const apiAdapter: DataAdapter = {
       lat: input.lat,
       lon: input.lon,
       language: 'hi',
+      ...(input.contact_phone?.trim() ? { contact_phone: input.contact_phone.trim() } : {}),
       ...(input.child_chat_id ? { child_chat_id: input.child_chat_id } : {}),
     }
     const created = await request<BackendField>('/fields', {
@@ -149,6 +224,39 @@ export const apiAdapter: DataAdapter = {
     }
     writeLabels(labels)
     return withLabel(created, labels)
+  },
+
+  async updateField(fieldId: string, update: FieldUpdate) {
+    const payload: Record<string, string | number> = {}
+    if (update.name !== undefined) payload.name = update.name.trim()
+    if (update.parent_name !== undefined) payload.parent_name = update.parent_name.trim()
+    if (update.child_name !== undefined) payload.child_name = update.child_name.trim()
+    if (update.crop !== undefined) payload.crop = update.crop
+    if (update.stage !== undefined) payload.stage = update.stage
+    if (update.lat !== undefined) payload.lat = update.lat
+    if (update.lon !== undefined) payload.lon = update.lon
+    if (update.contact_phone !== undefined) payload.contact_phone = update.contact_phone.trim()
+    if (update.parent_chat_id !== undefined) payload.parent_chat_id = update.parent_chat_id.trim()
+    if (update.child_chat_id !== undefined) payload.child_chat_id = update.child_chat_id.trim()
+    const updated = await request<BackendField>(`/fields/${encodeURIComponent(fieldId)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    })
+    const labels = readLabels()
+    labels[updated.field_id] = {
+      ...(labels[updated.field_id] ?? {}),
+      name: updated.name ?? labels[updated.field_id]?.name,
+      contact_phone: updated.contact_phone ?? labels[updated.field_id]?.contact_phone,
+    }
+    writeLabels(labels)
+    return withLabel(updated, labels)
+  },
+
+  async acknowledgeAlert(alertId: string) {
+    await request(`/alerts/${encodeURIComponent(alertId)}/ack`, {
+      method: 'POST',
+      body: JSON.stringify({ source: 'api' }),
+    })
   },
 
   async getForecast(field, scenario?: DemoScenario) {
@@ -170,7 +278,10 @@ export const apiAdapter: DataAdapter = {
   },
 
   async listAlerts(): Promise<AlertFeed> {
-    // The current backend has no alert history endpoint (see contracts/openapi.yaml).
-    return { available: false, alerts: [] }
+    const body = await request<{ alerts?: BackendAlert[] }>('/alerts')
+    if (!body || !Array.isArray(body.alerts)) {
+      throw new ApiError('The alert service returned an unexpected alert list.')
+    }
+    return { available: true, alerts: body.alerts.map(mapAlert) }
   },
 }

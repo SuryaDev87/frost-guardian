@@ -27,7 +27,11 @@ HOURLY_FIELDS = [
 
 
 class ForecastError(Exception):
-    """Raised when a forecast cannot be fetched or understood."""
+    """Raised when a forecast request is invalid or cannot be understood."""
+
+
+class ForecastUnavailable(ForecastError):
+    """Raised when the weather provider is unavailable or returns unusable data."""
 
 
 def validate_coordinates(lat: float, lon: float) -> tuple[float, float]:
@@ -75,14 +79,21 @@ def normalise(raw: dict, lat: float, lon: float) -> dict:
 
 def fetch_forecast(lat: float, lon: float, hours: int = 18, timeout: int = 10) -> dict:
     lat, lon = validate_coordinates(lat, lon)
+    if not 1 <= int(hours) <= 48:
+        raise ForecastError("hours must be between 1 and 48")
     try:
         with urllib.request.urlopen(build_url(lat, lon, hours), timeout=timeout) as resp:
             raw = json.loads(resp.read())
-    except (urllib.error.URLError, TimeoutError, json.JSONDecodeError) as exc:
-        raise ForecastError(f"could not fetch forecast: {exc}") from exc
+    except (urllib.error.URLError, TimeoutError, OSError, json.JSONDecodeError) as exc:
+        raise ForecastUnavailable(f"could not fetch forecast: {exc}") from exc
+    if not isinstance(raw, dict) or not isinstance(raw.get("hourly"), dict):
+        raise ForecastUnavailable("forecast provider returned an invalid response")
+    times = raw["hourly"].get("time")
+    if not isinstance(times, list):
+        raise ForecastUnavailable("forecast provider returned no hourly times")
     forecast = normalise(raw, lat, lon)
     if not forecast["hours"]:
-        raise ForecastError("forecast provider returned no hourly data")
+        raise ForecastUnavailable("forecast provider returned no hourly data")
     return forecast
 
 

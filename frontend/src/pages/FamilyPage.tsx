@@ -12,16 +12,20 @@ import {
   PageHeader,
   Toggle,
 } from '../components/ui'
+import { ackKey, escalationKey } from '../lib/labels'
 import { readContacts, readPrefs, writeContacts, writePrefs, type NotificationPrefs } from '../lib/prefs'
+import { dataAdapter } from '../services/adapter'
 
 export function FamilyPage() {
   const { t } = useI18n()
-  const { selectedField, fields, loadingFields, isDemo } = useAppData()
+  const { selectedField, fields, loadingFields, isDemo, alerts, refresh } = useAppData()
   const [phone, setPhone] = useState(() => {
     if (!selectedField) return ''
     return readContacts()[selectedField.field_id]?.phone ?? selectedField.contact_phone ?? ''
   })
   const [saved, setSaved] = useState(false)
+  const [phoneError, setPhoneError] = useState<string | null>(null)
+  const [savingPhone, setSavingPhone] = useState(false)
   const [prefs, setPrefs] = useState<NotificationPrefs>(readPrefs)
   const [prefsSaved, setPrefsSaved] = useState(false)
 
@@ -42,14 +46,26 @@ export function FamilyPage() {
     )
   }
 
-  function savePhone(event: FormEvent) {
+  async function savePhone(event: FormEvent) {
     event.preventDefault()
     if (!selectedField) return
-    const contacts = readContacts()
-    contacts[selectedField.field_id] = { phone: phone.trim() }
-    writeContacts(contacts)
-    setSaved(true)
-    window.setTimeout(() => setSaved(false), 2500)
+    setSavingPhone(true)
+    setPhoneError(null)
+    try {
+      await dataAdapter.updateField(selectedField.field_id, {
+        contact_phone: phone.trim(),
+      })
+      const contacts = readContacts()
+      contacts[selectedField.field_id] = { phone: phone.trim() }
+      writeContacts(contacts)
+      refresh()
+      setSaved(true)
+      window.setTimeout(() => setSaved(false), 2500)
+    } catch (err) {
+      setPhoneError(err instanceof Error ? err.message : t('common.errorBody'))
+    } finally {
+      setSavingPhone(false)
+    }
   }
 
   function savePrefs() {
@@ -57,6 +73,10 @@ export function FamilyPage() {
     setPrefsSaved(true)
     window.setTimeout(() => setPrefsSaved(false), 2500)
   }
+
+  const latestAlert = alerts.alerts.find(
+    (alert) => alert.field_id === selectedField.field_id,
+  )
 
   return (
     <div>
@@ -104,7 +124,12 @@ export function FamilyPage() {
                 value={phone}
                 onChange={(event) => setPhone(event.target.value)}
               />
-              <Button type="submit" variant="secondary" className="shrink-0">
+              <Button
+                type="submit"
+                variant="secondary"
+                className="shrink-0"
+                disabled={savingPhone}
+              >
                 <Save size={16} aria-hidden="true" />
                 {t('common.save')}
               </Button>
@@ -112,6 +137,11 @@ export function FamilyPage() {
             {saved ? (
               <p role="status" className="mt-2 text-sm font-semibold text-forest-700">
                 {t('common.saved')}
+              </p>
+            ) : null}
+            {phoneError ? (
+              <p role="alert" className="mt-2 text-sm font-semibold text-danger-700">
+                {phoneError}
               </p>
             ) : null}
           </form>
@@ -126,8 +156,17 @@ export function FamilyPage() {
             <div className="mt-3 rounded-2xl bg-cream-100 p-4">
               <p className="text-xs font-semibold text-muted">{t('family.ackStatus')}</p>
               <p className="mt-1 text-base font-bold">
-                {isDemo ? t('alerts.ack.awaiting') : t('alerts.ack.unknown')}
+                {latestAlert
+                  ? t(ackKey(latestAlert.acknowledgement))
+                  : isDemo
+                    ? t('alerts.ack.awaiting')
+                    : t('family.ackNoAlert')}
               </p>
+              {latestAlert ? (
+                <p className="mt-1 text-sm font-semibold">
+                  {t('alerts.escalation')}: {t(escalationKey(latestAlert.escalation))}
+                </p>
+              ) : null}
               <p className="mt-1 text-sm text-muted">
                 {isDemo ? t('family.ackSimulated') : t('family.ackLive')}
               </p>

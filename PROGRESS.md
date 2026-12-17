@@ -5,26 +5,46 @@ status, the verification notes, and the changelog in the same change as the work
 
 Last updated: 2026-12-17
 Development branch: `surya` (current source of truth, also merged into `main`)
+Architecture: local-first (no AWS account, deployment, or billing required)
 
 ## Done
 
 - [x] Forecast service: hourly forecast from Open-Meteo, plus demo scenarios (`frost`, `mild`,
-      `borderline`).
+      `borderline`). Provider failures, timeouts, invalid responses, and empty data return
+      `502`; connected mode never substitutes fake weather.
 - [x] Risk engine: frost score, confidence, and `alert` / `recheck` / `ignore` decisions.
+      Handler also returns `risk_level` (`safe` / `watch` / `warning`) and context/reasons.
       Crop thresholds are still placeholders.
-- [x] Field registry: field storage and validation. Local JSON store works; DynamoDB store is
-      untested.
-- [x] Notifier: Hindi alert, escalation to the child, reply tracking, and local outbox.
+- [x] Field registry: field storage and validation for names, language, crop, growth stage,
+      coordinates, and optional contact details. Local JSON store works; DynamoDB store is
+      mock-tested. `PATCH /fields/{field_id}` updates field/contact details.
+- [x] Notifier: Hindi alert, escalation to the child, alert history, delivery state,
+      acknowledgements, escalation state, risk-evaluation persistence, and local outbox.
       Telegram sender exists but is untested against the live API.
+- [x] Workflow persistence abstraction in `services/notifier/store.py`: local JSON
+      (`.local/workflow.json`) by default; DynamoDB `pk`/`sk` table when `FG_STATE_TABLE` is set.
+      DynamoDB adapter supports `FG_DYNAMODB_ENDPOINT` for LocalStack and is tested with a mocked
+      table.
+- [x] Alert workflow safety: only decision `alert` creates alerts; `recheck`/`ignore` are
+      refused. Duplicate field/cycle requests return the existing alert without sending again.
+      Escalation requires successful delivery, no acknowledgement, and an expired wait period
+      (`FG_REPLY_WAIT_SECONDS`, default 2700). Escalation claim is atomic; duplicate runs do not
+      send twice. Outbox delivery is `queued` and `simulated=true`, never reported as real
+      delivered delivery.
+- [x] Pipeline and scheduled monitoring handler (`frost_agent/scheduled_handler.py`) use the
+      persisted alert workflow. Scheduled handler checks fields, saves risk evaluations,
+      creates alerts, processes pending escalations, and isolates per-field failures. Tested
+      locally; EventBridge schedule is defined in `infra/template.yaml` but not deployed.
+- [x] Local HTTP API (`scripts/local_api.py`) runs the Lambda handlers with local JSON storage,
+      so the complete app works locally without Docker, SAM, LocalStack, or AWS.
+- [x] Frontend connected mode uses real endpoints for fields, field updates, forecast, risk,
+      alert history, and acknowledgements. Family contact number is saved through the field
+      update API. Demo mode remains clearly labelled and separate.
 - [x] Agent loop as plain code (`pipeline.py`) and as a Strands agent (`agent.py`, `tools.py`,
       `prompts.py`).
 - [x] Demo mode: `python -m frost_agent.cli demo` (no AI model, no AWS account).
 - [x] Nightly scheduler with evening check, recheck, and configurable reply wait
       (`scheduler.py`), plus `borderline` demo scenario.
-- [x] Alert policy: send an alert only for an `alert` decision, and confirm delivery before
-      trusting it.
-- [x] Escalation policy: refuse unless the decision is `alert`, an alert was delivered, the
-      parent has not replied, and the reply wait has ended.
 - [x] Google Gemini model provider (`FG_MODEL_PROVIDER=gemini`, `GEMINI_API_KEY`,
       `FG_MODEL_ID`, default `gemini-2.5-flash`), with `gemini` extra in `pyproject.toml`.
 - [x] Manual Gemini integration test succeeded on 2026-12-17 with
@@ -37,51 +57,74 @@ Development branch: `surya` (current source of truth, also merged into `main`)
       Recharts + GSAP. Screens: landing, dashboard, fields, field details, forecast, alerts,
       family, settings. English and Hindi strings. Demo mode uses clearly labelled simulated
       data for field `8ef1a744` (mustard flowering, `frost` / `mild` / `borderline`).
-- [x] Frontend connected mode uses only existing API endpoints (`/fields`, `/forecast`,
-      `/risk/evaluate`). Alert history and reply status show honest unavailable states.
-- [x] Frontend validation passed: lint, typecheck, 14 Vitest tests, production build, and
-      headless Chrome visual checks at desktop 1440px and mobile 390px with no horizontal
-      overflow.
+- [x] Frontend visual validation passed for the foundation before the connected-mode
+      additions: headless Chrome at desktop 1440px and mobile 390px with no horizontal
+      overflow. New backend/connected-mode frontend changes passed automated checks; no new
+      browser visual review was done for them.
+- [x] Local HTTP API smoke test passed with curl: field create/get, forecast, risk,
+      scheduled run, alert history with simulated outbox, acknowledgement, and contact PATCH.
+
+## Validation results
+
+Latest validation on `surya`:
+
+- Backend: 106 pytest tests passed; `ruff check .` passed; `ruff format --check .` passed
+  (55 files); `cfn-lint infra/template.yaml` passed.
+- Frontend: `npm run lint` passed; `npm run typecheck` passed; 17 Vitest tests passed in
+  4 files; `npm run build` passed.
+- Local HTTP API smoke test with curl passed. Connected-mode frontend was tested with mocked
+  fetch only, not in a real browser.
 
 ## Not verified yet
 
-- Real Telegram send and reply flow.
-- Voice gateway (not built); frontend hosting on Amplify is not set up.
-- DynamoDB field store.
-- SAM template validation (`cfn-lint` not installed in the local venv).
-- Manual human visual review on a physical phone and desktop (headless Chrome checks passed).
-- Frontend connected mode against a deployed API (tested with mocked fetch only).
+- LocalStack DynamoDB and SAM CLI local invocation: not installed on the development laptop
+  (Docker, SAM, LocalStack, and Finch were not found), so documented commands in
+  `infra/README.md` were not run. DynamoDB adapters are covered by mocked-table tests only.
+- Real Telegram send and reply flow has not been verified.
+- Live browser visual review of the new connected-mode alert/acknowledgement controls and
+  contact update UI.
+- Voice gateway and Hindi voice notes (not built); frontend hosting on Amplify is not set up.
+- SAM deployment and EventBridge schedule run have not happened (not required for local
+  hackathon). `cfn-lint infra/template.yaml` passed validation.
+- Live forecast provider failure handling against Open-Meteo (error paths are tested with
+  mocked network responses).
+- Frontend connected mode against a deployed API (tested with mocked fetch and local handlers;
+  real browser check still recommended).
 
 ## Known limitations
 
-- Agent tool state (last risk, last decision, alert time) is kept in memory only, per process.
-  It is not shared across processes or restarts.
-- Reply tracking uses local files; cloud reply tracking is not built.
-- Outbox delivery counts as confirmed delivery for the local demo. This is not a real delivery
-  to a person.
-- Nightly scheduler processes fields one at a time and needs an external trigger each evening.
-- Gemini API usage is subject to Google's free-tier limits and billing policies. It is not
-  guaranteed free.
+- The Strands agent tools (`services/frost_agent/tools.py`) still use the legacy direct-send
+  path and a per-process wait timer for some checks; the scheduler/API/pipeline workflow uses
+  the persistent alert store. Moving agent tools fully onto the alert record workflow is a
+  remaining improvement.
+- Inbound Telegram replies/webhook are not built. Acknowledgements are recorded through the API.
+- Local outbox delivery and local outbox escalation are simulated. Delivery is recorded as
+  `queued` with `simulated=true`; escalation in the outbox demo is also simulated. It is never
+  shown as a real delivered message.
+- Telegram delivery status is recorded honestly (`delivered` only when Telegram reports
+  `ok=true`), but the live API is untested. Tokens come from environment variables locally;
+  Secrets Manager/SSM wiring is required before any real deployment.
+- Scheduled handler processes fields one at a time and needs an external trigger (EventBridge
+  or manual/SAM local invocation) each run.
+- Crop thresholds in `services/risk_engine/data/crop_rules.json` are placeholders and not
+  scientifically verified. Do not present them as verified.
 - Frontend demo mode is simulated and never sends real messages. Connected mode has no alert
-  history or reply status because the backend has no endpoint for them yet.
-- Frontend profile, notification preferences, field name, phone number and added demo fields
-  are stored in browser `localStorage` only. Alert history, contact editing and reply status
-  need backend endpoints.
-- Headless Chrome visual checks passed at 1440px and 390px with no horizontal overflow.
-  Manual human review on real devices is still recommended.
+  history items until the scheduler/alert API creates alerts. Last monitored time is not shown.
+- Frontend profile, notification preferences, language, and demo fields are stored in browser
+  `localStorage`. Contact phone and field name now persist through the backend field API.
 
 ## Next steps
 
+- [ ] Run the LocalStack/SAM commands in `infra/README.md` on a machine with Docker and SAM
+      CLI, then record the exact results.
 - [ ] Verified crop thresholds from ICAR / state advisories, with sources in
       `docs/crop-rules-sources.md`.
-- [ ] Persistent shared state (for example DynamoDB) for agent tool state and replies.
-- [ ] Telegram bot: send and receive messages; test against the live API.
+- [ ] Telegram bot: test live send and add a receive/webhook path for replies.
+- [ ] Move Strands agent tools onto the persistent alert workflow.
 - [ ] Hindi voice notes (text-to-speech) and voice replies (speech-to-text).
-- [ ] Deploy to AWS (SAM) and record the live demo.
-- [ ] Host the frontend (for example AWS Amplify).
-- [ ] Frontend: manual human review on a real phone and desktop; test connected mode on AWS.
-- [ ] Backend endpoints for alert history, reply status, contact update, field name and phone.
-- [ ] Update the roadmap in `README.md` to match this file.
+- [ ] Frontend: manual human review on a real phone and desktop, including connected mode.
+- [ ] Optional: deploy to AWS (SAM) only if needed later; not required for local demo.
+- [ ] Update the roadmap in `README.md` to match this file if further work changes status.
 
 ## Changelog
 
@@ -94,3 +137,9 @@ Development branch: `surya` (current source of truth, also merged into `main`)
   added demo/API adapters, English/Hindi strings, tests and docs. Fixed mobile header badge
   and landing hero motion after headless Chrome checks at 1440px and 390px. Committed on
   `surya` as `bdc9906`, pushed, and merged into `main`.
+- 2026-12-17: Completed backend alert workflow: field validation/update API, forecast failure
+  handling, risk level output, persistent alert/ack/escalation/risk-evaluation storage with
+  local JSON and mock-tested DynamoDB adapters, safety checks and duplicate prevention,
+  scheduled monitoring handler, local HTTP API, connected-mode frontend alerts/ack/contact
+  updates, OpenAPI, docs, tests, and local SAM/LocalStack setup. Local API HTTP smoke test
+  and `cfn-lint infra/template.yaml` passed. Committed on `surya` and merged into `main`.

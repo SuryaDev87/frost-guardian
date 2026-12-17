@@ -66,11 +66,37 @@ export interface Evaluation {
   decision: Decision
 }
 
-export type DeliveryState = 'simulated_outbox' | 'not_sent' | 'unknown'
+export interface FieldUpdate {
+  name?: string
+  parent_name?: string
+  child_name?: string
+  crop?: string
+  stage?: string
+  lat?: number
+  lon?: number
+  contact_phone?: string
+  parent_chat_id?: string
+  child_chat_id?: string
+}
+
+export type DeliveryState =
+  | 'simulated_outbox'
+  | 'queued'
+  | 'delivered'
+  | 'failed'
+  | 'pending'
+  | 'not_sent'
+  | 'unknown'
 
 export type AckState = 'awaiting' | 'confirmed' | 'not_applicable' | 'unknown'
 
-export type EscalationState = 'waiting_period' | 'needed' | 'not_needed' | 'unknown'
+export type EscalationState =
+  | 'waiting_period'
+  | 'needed'
+  | 'not_needed'
+  | 'escalated'
+  | 'failed'
+  | 'unknown'
 
 export interface AlertRecord {
   id: string
@@ -99,6 +125,8 @@ export interface DataAdapter {
   listFields(): Promise<Field[]>
   getField(fieldId: string): Promise<Field | null>
   createField(input: FieldInput): Promise<Field>
+  updateField(fieldId: string, update: FieldUpdate): Promise<Field>
+  acknowledgeAlert(alertId: string): Promise<void>
   getForecast(field: Field, scenario?: DemoScenario): Promise<Forecast>
   evaluateRisk(
     forecast: Forecast,

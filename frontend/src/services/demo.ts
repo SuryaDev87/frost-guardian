@@ -248,6 +248,39 @@ export const demoAdapter: DataAdapter = {
     return field
   },
 
+  async updateField(fieldId, update) {
+    demoFields = readStoredFields()
+    const index = demoFields.findIndex((field) => field.field_id === fieldId)
+    if (index < 0) throw new Error('Field not found.')
+    const current = demoFields[index]
+    const updated: Field = {
+      ...current,
+      ...(update.name !== undefined ? { name: update.name.trim() } : {}),
+      ...(update.parent_name !== undefined ? { parent_name: update.parent_name.trim() } : {}),
+      ...(update.child_name !== undefined ? { child_name: update.child_name.trim() } : {}),
+      ...(update.crop !== undefined ? { crop: update.crop } : {}),
+      ...(update.stage !== undefined ? { stage: update.stage } : {}),
+      ...(update.lat !== undefined ? { lat: update.lat } : {}),
+      ...(update.lon !== undefined ? { lon: update.lon } : {}),
+      ...(update.contact_phone !== undefined
+        ? { contact_phone: update.contact_phone.trim() || undefined }
+        : {}),
+      ...(update.parent_chat_id !== undefined
+        ? { parent_chat_id: update.parent_chat_id.trim() || undefined }
+        : {}),
+      ...(update.child_chat_id !== undefined
+        ? { child_chat_id: update.child_chat_id.trim() || undefined }
+        : {}),
+    }
+    demoFields = [...demoFields.slice(0, index), updated, ...demoFields.slice(index + 1)]
+    writeStoredFields(demoFields)
+    return updated
+  },
+
+  async acknowledgeAlert() {
+    // Demo alerts are generated from simulated weather; there is no stored reply to change.
+  },
+
   async getForecast(field, scenario = 'frost') {
     return makeDemoForecast(scenario, field.lat, field.lon)
   },

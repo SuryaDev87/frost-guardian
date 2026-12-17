@@ -1,6 +1,6 @@
 AWSTemplateFormatVersion: "2010-09-09"
 Transform: AWS::Serverless-2016-10-31
-Description: Frost Guardian - serverless backend (forecast, risk engine, field registry, notifier)
+Description: Frost Guardian - serverless backend for local SAM/LocalStack development
 
 Parameters:
   Stage:
@@ -11,7 +11,15 @@ Parameters:
     Type: String
     Default: outbox
     AllowedValues: [outbox, telegram]
-    Description: outbox writes to /tmp only; telegram needs a bot token (see SECURITY.md)
+    Description: outbox writes simulated files; telegram needs TELEGRAM_BOT_TOKEN from the environment
+  ReplyWaitSeconds:
+    Type: Number
+    Default: 2700
+    Description: Seconds to wait for a parent reply before escalation is eligible
+  AllowedOrigin:
+    Type: String
+    Default: "*"
+    Description: CORS origin for the dashboard. Restrict this before any real deployment.
 
 Globals:
   Function:
@@ -22,10 +30,16 @@ Globals:
       Variables:
         FG_LOCAL_DIR: /tmp/fg
         FG_NOTIFY_CHANNEL: !Ref NotifyChannel
+        FG_REPLY_WAIT_SECONDS: !Ref ReplyWaitSeconds
 
 Resources:
   Api:
     Type: AWS::Serverless::HttpApi
+    Properties:
+      CorsConfiguration:
+        AllowOrigins: [!Ref AllowedOrigin]
+        AllowMethods: [GET, POST, PATCH, OPTIONS]
+        AllowHeaders: [Content-Type]
 
   FieldsTable:
     Type: AWS::DynamoDB::Table
@@ -38,6 +52,22 @@ Resources:
       KeySchema:
         - AttributeName: field_id
           KeyType: HASH
+
+  StateTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub frost-guardian-state-${Stage}
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: pk
+          AttributeType: S
+        - AttributeName: sk
+          AttributeType: S
+      KeySchema:
+        - AttributeName: pk
+          KeyType: HASH
+        - AttributeName: sk
+          KeyType: RANGE
 
   ForecastFunction:
     Type: AWS::Serverless::Function
@@ -98,6 +128,12 @@ Resources:
             ApiId: !Ref Api
             Method: GET
             Path: /fields/{field_id}
+        UpdateField:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Method: PATCH
+            Path: /fields/{field_id}
 
   NotifierFunction:
     Type: AWS::Serverless::Function
@@ -105,7 +141,56 @@ Resources:
       FunctionName: !Sub frost-guardian-notifier-${Stage}
       CodeUri: ../services/notifier/
       Handler: handler.lambda_handler
+      Timeout: 30
+      Environment:
+        Variables:
+          FG_STATE_TABLE: !Ref StateTable
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref StateTable
       Events:
+        CreateAlert:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Method: POST
+            Path: /alerts
+        ListAlerts:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Method: GET
+            Path: /alerts
+        GetAlert:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Method: GET
+            Path: /alerts/{alert_id}
+        AckAlert:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Method: POST
+            Path: /alerts/{alert_id}/ack
+        EscalateAlert:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Method: POST
+            Path: /alerts/{alert_id}/escalate
+        SaveRiskEvaluation:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Method: POST
+            Path: /risk-evaluations
+        GetRiskEvaluation:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Method: GET
+            Path: /risk-evaluations/{field_id}
         SendAlert:
           Type: HttpApi
           Properties:
@@ -119,7 +204,36 @@ Resources:
             Method: POST
             Path: /notify/escalation
 
+  ScheduledCheckFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub frost-guardian-scheduled-check-${Stage}
+      CodeUri: ../services/
+      Handler: frost_agent.scheduled_handler.lambda_handler
+      Timeout: 120
+      Environment:
+        Variables:
+          FG_MODE: local
+          FG_FIELDS_TABLE: !Ref FieldsTable
+          FG_STATE_TABLE: !Ref StateTable
+      Policies:
+        - DynamoDBReadPolicy:
+            TableName: !Ref FieldsTable
+        - DynamoDBCrudPolicy:
+            TableName: !Ref StateTable
+      Events:
+        PeriodicCheck:
+          Type: Schedule
+          Properties:
+            Schedule: rate(30 minutes)
+
 Outputs:
   ApiUrl:
-    Description: Base URL for FG_API_BASE_URL when running the agent in cloud mode
+    Description: Base URL for FG_API_BASE_URL when running the agent against the local API
     Value: !Sub https://${Api}.execute-api.${AWS::Region}.amazonaws.com
+  FieldsTableName:
+    Description: DynamoDB table for fields
+    Value: !Ref FieldsTable
+  StateTableName:
+    Description: DynamoDB table for alerts, acknowledgements, escalations and risk evaluations
+    Value: !Ref StateTable
