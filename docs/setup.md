@@ -91,6 +91,28 @@ Small local models can be weak at tool-calling and Hindi. Test before relying on
 Amazon Bedrock instead: set `FG_MODEL_PROVIDER=bedrock`, `FG_MODEL_ID=<a model you have access to>`
 and configure AWS credentials.
 
+### Google Gemini instead of Ollama
+
+Gemini is a cloud API. It does not need Ollama or a local model.
+
+```powershell
+pip install -e ".[gemini]"
+$env:GEMINI_API_KEY = "<your key from Google AI Studio>"
+$env:FG_MODEL_PROVIDER = "gemini"
+# Optional. The default is gemini-2.5-flash.
+$env:FG_MODEL_ID = "gemini-2.5-flash"
+# Manual test used: $env:FG_MODEL_ID = "gemini-3.5-flash-lite"
+python -m frost_agent.cli agent <field_id> --scenario frost
+```
+
+`GEMINI_API_KEY` is read only from the environment. Never put a real key in a file that is
+committed. Usage is subject to Google's free-tier limits and billing policies. API usage is
+not guaranteed to be free.
+
+Tested: a manual integration test succeeded on 2026-12-17 with `FG_MODEL_PROVIDER=gemini`,
+`FG_MODEL_ID=gemini-3.5-flash-lite`, field `8ef1a744`, and `--scenario frost`. All four tools
+were invoked. The automated tests use a mocked Gemini model and make no real API calls.
+
 ## 5. Optional: real Telegram messages
 
 1. In Telegram, talk to **@BotFather**, send `/newbot`, copy the token.

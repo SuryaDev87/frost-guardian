@@ -13,7 +13,7 @@ paths:
         - { name: lat, in: query, schema: { type: number } }
         - { name: lon, in: query, schema: { type: number } }
         - { name: hours, in: query, schema: { type: integer, default: 18 } }
-        - { name: scenario, in: query, schema: { type: string, enum: [frost, mild] },
+        - { name: scenario, in: query, schema: { type: string, enum: [frost, mild, borderline] },
             description: Demo data instead of a real forecast }
       responses:
         "200": { description: Normalised forecast, content: { application/json: {} } }

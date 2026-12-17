@@ -46,6 +46,14 @@ def create_field(data: dict) -> dict:
     return core.get_store().create(data)
 
 
+def list_fields() -> list[dict]:
+    if mode() == "cloud":
+        return _http("GET", "/fields")
+    from field_registry import core
+
+    return core.get_store().list()
+
+
 def get_field(field_id: str) -> dict | None:
     if mode() == "cloud":
         return _http("GET", f"/fields/{field_id}")

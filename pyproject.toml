@@ -14,6 +14,7 @@ dependencies = []  # services use only the standard library by default
 [project.optional-dependencies]
 agent  = ["strands-agents>=1.0"]                 # Strands Agents (AWS open source)
 ollama = ["strands-agents[ollama]>=1.0"]         # run the agent with a local model
+gemini = ["strands-agents[gemini]>=1.0"]         # run the agent with Google Gemini (cloud API)
 aws    = ["boto3>=1.34"]                          # DynamoDB store, cloud mode
 dev    = ["pytest>=8", "ruff>=0.5", "cfn-lint>=1.0"]
 
