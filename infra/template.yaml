@@ -1,0 +1,125 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Transform: AWS::Serverless-2016-10-31
+Description: Frost Guardian - serverless backend (forecast, risk engine, field registry, notifier)
+
+Parameters:
+  Stage:
+    Type: String
+    Default: dev
+    AllowedValues: [dev, prod]
+  NotifyChannel:
+    Type: String
+    Default: outbox
+    AllowedValues: [outbox, telegram]
+    Description: outbox writes to /tmp only; telegram needs a bot token (see SECURITY.md)
+
+Globals:
+  Function:
+    Runtime: python3.12
+    Timeout: 15
+    MemorySize: 256
+    Environment:
+      Variables:
+        FG_LOCAL_DIR: /tmp/fg
+        FG_NOTIFY_CHANNEL: !Ref NotifyChannel
+
+Resources:
+  Api:
+    Type: AWS::Serverless::HttpApi
+
+  FieldsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub frost-guardian-fields-${Stage}
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: field_id
+          AttributeType: S
+      KeySchema:
+        - AttributeName: field_id
+          KeyType: HASH
+
+  ForecastFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub frost-guardian-forecast-${Stage}
+      CodeUri: ../services/forecast/
+      Handler: handler.lambda_handler
+      Events:
+        GetForecast:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Method: GET
+            Path: /forecast
+
+  RiskEngineFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub frost-guardian-risk-engine-${Stage}
+      CodeUri: ../services/risk_engine/
+      Handler: handler.lambda_handler
+      Events:
+        Evaluate:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Method: POST
+            Path: /risk/evaluate
+
+  FieldRegistryFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub frost-guardian-field-registry-${Stage}
+      CodeUri: ../services/field_registry/
+      Handler: handler.lambda_handler
+      Environment:
+        Variables:
+          FG_FIELDS_TABLE: !Ref FieldsTable
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref FieldsTable
+      Events:
+        CreateField:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Method: POST
+            Path: /fields
+        ListFields:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Method: GET
+            Path: /fields
+        GetField:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Method: GET
+            Path: /fields/{field_id}
+
+  NotifierFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub frost-guardian-notifier-${Stage}
+      CodeUri: ../services/notifier/
+      Handler: handler.lambda_handler
+      Events:
+        SendAlert:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Method: POST
+            Path: /notify/alert
+        SendEscalation:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Method: POST
+            Path: /notify/escalation
+
+Outputs:
+  ApiUrl:
+    Description: Base URL for FG_API_BASE_URL when running the agent in cloud mode
+    Value: !Sub https://${Api}.execute-api.${AWS::Region}.amazonaws.com

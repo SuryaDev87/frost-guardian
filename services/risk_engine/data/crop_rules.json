@@ -1,0 +1,17 @@
+{
+  "_note": "PLACEHOLDER thresholds for development only. Replace with values from ICAR / state agriculture department advisories and cite the source for each crop in docs/crop-rules-sources.md before anyone relies on them.",
+  "mustard": {
+    "seedling": { "critical_c": -1.0 },
+    "flowering": { "critical_c": 0.0 },
+    "pod_filling": { "critical_c": 0.0 }
+  },
+  "potato": {
+    "vegetative": { "critical_c": -0.5 },
+    "tuber_bulking": { "critical_c": 0.0 }
+  },
+  "wheat": {
+    "tillering": { "critical_c": -3.0 },
+    "flowering": { "critical_c": -1.0 },
+    "grain_filling": { "critical_c": -1.0 }
+  }
+}

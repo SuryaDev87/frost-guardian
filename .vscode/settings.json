@@ -1,0 +1,6 @@
+{
+  "python.testing.pytestArgs": ["services"],
+  "python.testing.pytestEnabled": true,
+  "editor.formatOnSave": true,
+  "[python]": { "editor.defaultFormatter": "charliermarsh.ruff" }
+}

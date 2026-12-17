@@ -1,0 +1,55 @@
+openapi: 3.0.3
+info:
+  title: Frost Guardian API
+  version: 0.1.0
+  description: >
+    HTTP contracts between services. The agent talks to these endpoints in cloud mode
+    (FG_MODE=cloud); in local mode the same operations are called in-process.
+paths:
+  /forecast:
+    get:
+      summary: Hourly forecast (forecast service)
+      parameters:
+        - { name: lat, in: query, schema: { type: number } }
+        - { name: lon, in: query, schema: { type: number } }
+        - { name: hours, in: query, schema: { type: integer, default: 18 } }
+        - { name: scenario, in: query, schema: { type: string, enum: [frost, mild] },
+            description: Demo data instead of a real forecast }
+      responses:
+        "200": { description: Normalised forecast, content: { application/json: {} } }
+  /risk/evaluate:
+    post:
+      summary: Score frost risk and decide whether to alert (risk engine)
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [forecast, crop, stage]
+              properties:
+                forecast: { type: object }
+                crop: { type: string, example: mustard }
+                stage: { type: string, example: flowering }
+                is_recheck: { type: boolean, default: false }
+      responses:
+        "200":
+          description: Risk assessment and decision
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  risk: { type: object }
+                  decision: { type: string, enum: [alert, recheck, ignore] }
+  /fields:
+    post: { summary: Register a field (field registry), responses: { "201": { description: Created } } }
+    get: { summary: List fields, responses: { "200": { description: OK } } }
+  /fields/{field_id}:
+    get:
+      summary: Fetch one field
+      parameters: [{ name: field_id, in: path, required: true, schema: { type: string } }]
+      responses: { "200": { description: OK }, "404": { description: Not found } }
+  /notify/alert:
+    post: { summary: Send the frost alert to the parent (notifier), responses: { "200": { description: Sent } } }
+  /notify/escalation:
+    post: { summary: Tell the child the parent has not replied, responses: { "200": { description: Sent } } }
