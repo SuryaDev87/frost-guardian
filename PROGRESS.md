@@ -4,7 +4,7 @@
 status, the verification notes, and the changelog in the same change as the work.
 
 Last updated: 2026-12-17
-Branch: `surya`
+Development branch: `surya` (current source of truth, also merged into `main`)
 
 ## Done
 
@@ -39,15 +39,17 @@ Branch: `surya`
       data for field `8ef1a744` (mustard flowering, `frost` / `mild` / `borderline`).
 - [x] Frontend connected mode uses only existing API endpoints (`/fields`, `/forecast`,
       `/risk/evaluate`). Alert history and reply status show honest unavailable states.
-- [x] Frontend checks pass: lint, typecheck, 14 Vitest tests, production build.
+- [x] Frontend validation passed: lint, typecheck, 14 Vitest tests, production build, and
+      headless Chrome visual checks at desktop 1440px and mobile 390px with no horizontal
+      overflow.
 
 ## Not verified yet
 
 - Real Telegram send and reply flow.
-- Voice gateway and dashboard (not built).
+- Voice gateway (not built); frontend hosting on Amplify is not set up.
 - DynamoDB field store.
 - SAM template validation (`cfn-lint` not installed in the local venv).
-- Frontend visual review in a real browser on mobile and desktop sizes.
+- Manual human visual review on a physical phone and desktop (headless Chrome checks passed).
 - Frontend connected mode against a deployed API (tested with mocked fetch only).
 
 ## Known limitations
@@ -65,7 +67,8 @@ Branch: `surya`
 - Frontend profile, notification preferences, field name, phone number and added demo fields
   are stored in browser `localStorage` only. Alert history, contact editing and reply status
   need backend endpoints.
-- Frontend has not been visually checked in a browser yet; only automated checks ran.
+- Headless Chrome visual checks passed at 1440px and 390px with no horizontal overflow.
+  Manual human review on real devices is still recommended.
 
 ## Next steps
 
@@ -76,9 +79,8 @@ Branch: `surya`
 - [ ] Hindi voice notes (text-to-speech) and voice replies (speech-to-text).
 - [ ] Deploy to AWS (SAM) and record the live demo.
 - [ ] Host the frontend (for example AWS Amplify).
-- [ ] Frontend: review in a real browser on phone and desktop; test connected mode on AWS.
+- [ ] Frontend: manual human review on a real phone and desktop; test connected mode on AWS.
 - [ ] Backend endpoints for alert history, reply status, contact update, field name and phone.
-- [ ] Verify `PROGRESS.md` wording and README roadmap after the next merge.
 - [ ] Update the roadmap in `README.md` to match this file.
 
 ## Changelog
@@ -87,6 +89,8 @@ Branch: `surya`
 - 2026-12-17: Added Google Gemini provider, tests, and docs.
 - 2026-12-17: Fixed duplicate agent CLI output; updated escalation prompt; recorded manual
   Gemini test with `gemini-3.5-flash-lite`.
+- 2026-12-17: Earlier backend milestone merged into `main` (merge commit `1aa84aa`).
 - 2026-12-17: Built the frontend foundation in `frontend/` (React + Vite + Tailwind),
-  added demo/API adapters, English/Hindi strings, tests and docs. Checks passed; no commit or
-  push.
+  added demo/API adapters, English/Hindi strings, tests and docs. Fixed mobile header badge
+  and landing hero motion after headless Chrome checks at 1440px and 390px. Committed on
+  `surya` as `bdc9906`, pushed, and merged into `main`.
