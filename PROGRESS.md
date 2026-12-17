@@ -4,7 +4,7 @@
 status, the verification notes, and the changelog in the same change as the work.
 
 Last updated: 2026-12-17
-Branch: `surya`
+Branch: `main` (merged from `surya`)
 
 ## Done
 
@@ -69,3 +69,4 @@ Branch: `surya`
 - 2026-12-17: Added Google Gemini provider, tests, and docs.
 - 2026-12-17: Fixed duplicate agent CLI output; updated escalation prompt; recorded manual
   Gemini test with `gemini-3.5-flash-lite`.
+- 2026-12-17: Merged `surya` into `main` (merge commit `1aa84aa`).
