@@ -5,6 +5,7 @@ python -m frost_agent.cli demo --reply         # ...where the parent replies in 
 python -m frost_agent.cli demo --scenario mild # a night with no frost
 python -m frost_agent.cli agent FIELD_ID       # let the Strands agent handle a field
 python -m frost_agent.cli reply FIELD_ID "ok"  # record a parent reply by hand
+python -m frost_agent.cli schedule --once     # nightly loop for every registered field
 """
 
 from __future__ import annotations
@@ -13,7 +14,7 @@ import argparse
 import json
 import sys
 
-from . import clients, pipeline
+from . import clients, pipeline, scheduler
 
 DEMO_FIELD = {
     "child_name": "Aarav",
@@ -56,24 +57,57 @@ def cmd_reply(args) -> int:
     return 0
 
 
+def cmd_schedule(args) -> int:
+    scheduler.run_nightly(
+        evening=args.evening,
+        recheck=args.recheck,
+        scenario=args.scenario,
+        wait_seconds=args.wait_minutes * 60,
+        once=args.once,
+    )
+    return 0
+
+
+def _non_negative_int(value: str) -> int:
+    try:
+        number = int(value)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError("wait minutes must be a whole number") from exc
+    if number < 0:
+        raise argparse.ArgumentTypeError("wait minutes must be 0 or more")
+    return number
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(prog="frost_agent")
     sub = parser.add_subparsers(dest="command", required=True)
 
     demo = sub.add_parser("demo", help="run the full flow on a demo field")
-    demo.add_argument("--scenario", choices=["frost", "mild"], default="frost")
+    demo.add_argument("--scenario", choices=["frost", "mild", "borderline"], default="frost")
     demo.add_argument("--reply", action="store_true", help="simulate the parent replying")
     demo.set_defaults(func=cmd_demo)
 
     agent = sub.add_parser("agent", help="run the Strands agent on a registered field")
     agent.add_argument("field_id")
-    agent.add_argument("--scenario", choices=["frost", "mild"])
+    agent.add_argument("--scenario", choices=["frost", "mild", "borderline"])
     agent.set_defaults(func=cmd_agent)
 
     reply = sub.add_parser("reply", help="record a reply from the parent")
     reply.add_argument("field_id")
     reply.add_argument("text")
     reply.set_defaults(func=cmd_reply)
+
+    schedule = sub.add_parser("schedule", help="run the nightly loop for all fields")
+    schedule.add_argument("--evening", default="17:00", help="evening check time (HH:MM)")
+    schedule.add_argument("--recheck", default="22:00", help="recheck time (HH:MM)")
+    schedule.add_argument("--scenario", choices=["frost", "mild", "borderline"])
+    schedule.add_argument(
+        "--wait-minutes", type=_non_negative_int, default=45, help="reply wait per alert"
+    )
+    schedule.add_argument(
+        "--once", action="store_true", help="run evening and recheck now, with no waiting"
+    )
+    schedule.set_defaults(func=cmd_schedule)
 
     args = parser.parse_args(argv)
     return args.func(args)

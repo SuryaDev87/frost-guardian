@@ -91,12 +91,13 @@ def fetch_forecast(lat: float, lon: float, hours: int = 18, timeout: int = 10) -
 _DEMO_TEMPS = {
     "frost": [9, 7, 5, 3, 2, 1, 1, 0.5, 0, -0.5, -1, -1, -0.5, 0, 2, 5, 8, 10],
     "mild": [14, 13, 12, 11, 10, 10, 9, 9, 9, 8, 8, 8, 9, 10, 12, 14, 16, 17],
+    "borderline": [8, 6, 4, 3, 2, 1.5, 1, 0.5, 0, 0, -0.5, -0.5, 0, 0.5, 2, 4, 6, 8],
 }
-_DEMO_SKY = {"frost": (5, 3), "mild": (80, 14)}  # (cloud %, wind km/h)
+_DEMO_SKY = {"frost": (5, 3), "mild": (80, 14), "borderline": (90, 15)}  # (cloud %, wind km/h)
 
 
 def demo_forecast(scenario: str = "frost", lat: float = 26.2183, lon: float = 78.1828) -> dict:
-    """A synthetic 18-hour forecast starting at 18:00. Scenarios: 'frost' or 'mild'."""
+    """A synthetic 18-hour forecast starting at 18:00. Scenarios: frost, mild, borderline."""
     if scenario not in _DEMO_TEMPS:
         raise ForecastError(f"unknown scenario '{scenario}', choose from {sorted(_DEMO_TEMPS)}")
     cloud, wind = _DEMO_SKY[scenario]

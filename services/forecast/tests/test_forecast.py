@@ -46,6 +46,14 @@ def test_demo_scenarios():
         core.demo_forecast("tornado")
 
 
+def test_borderline_scenario_is_cloudy_windy_and_just_below_zero():
+    forecast = core.demo_forecast("borderline")
+    assert forecast["source"] == "demo:borderline"
+    assert len(forecast["hours"]) == 18
+    assert min(h["temperature_c"] for h in forecast["hours"]) == -0.5
+    assert all(h["cloud_cover_pct"] == 90 and h["wind_kmh"] == 15 for h in forecast["hours"])
+
+
 def test_handler_requires_coordinates():
     from forecast import handler
 
