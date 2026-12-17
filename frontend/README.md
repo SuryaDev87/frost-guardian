@@ -4,9 +4,8 @@ The farmer and family interface for Frost Guardian. It shows a plain-language fr
 reason for the result, a suggested action, the hourly forecast, alert history and family
 escalation in English and Hindi.
 
-Status: **foundation built**. Demo mode works with no backend. Connected mode uses the existing
-HTTP API endpoints in `contracts/openapi.yaml`; screens that need missing endpoints show an
-honest "not available" state instead of fake data.
+Status: **built**. Demo mode works with no backend. Connected mode uses the HTTP API endpoints in
+`contracts/openapi.yaml`; it does not fall back to demo data when the backend fails.
 
 ## Stack
 
@@ -44,7 +43,7 @@ Copy `.env.example` to `.env`. Never put secrets in frontend files or `VITE_*` v
 | Variable | Default | Meaning |
 |---|---|---|
 | `VITE_FG_DATA_MODE` | `demo` | `demo` uses labelled simulated data; `api` calls the backend |
-| `VITE_FG_API_BASE_URL` | empty | Base URL of the deployed API Gateway (only for `api` mode) |
+| `VITE_FG_API_BASE_URL` | empty | Base URL of the local API (`http://127.0.0.1:3000`) or API Gateway (only for `api` mode) |
 | `VITE_FG_DEMO_SCENARIO` | `frost` | Initial demo night: `frost`, `mild` or `borderline` |
 
 If `VITE_FG_DATA_MODE` is not set and `VITE_FG_API_BASE_URL` is set, the app uses `api` mode.
@@ -77,27 +76,26 @@ scenarios, thresholds and decision policy as `services/forecast/core.py` and
 
 ## Connected mode and current limits
 
-Connected mode calls only existing endpoints: `GET/POST /fields`, `GET /fields/{id}`,
-`GET /forecast`, `POST /risk/evaluate`. It does not call the notifier or any AI model. The
-browser never holds Gemini, AWS or Telegram secrets.
+Connected mode calls: `GET/POST /fields`, `GET/PATCH /fields/{id}`, `GET /forecast`,
+`POST /risk/evaluate`, `GET /alerts`, and `POST /alerts/{id}/ack`. It does not call any AI model.
+The browser never holds Gemini, AWS or Telegram secrets. For local setup, run
+`scripts/local_api.py` and set `VITE_FG_API_BASE_URL=http://127.0.0.1:3000`; see
+`docs/setup.md`.
 
-What the backend does not have yet, and what the UI shows instead:
-
-- **Alert history**: no endpoint, so the Alerts screen shows "not available".
-- **Reply / acknowledgement status**: no endpoint, so Family shows "not available".
-- **Contact editing and notification preferences**: saved in browser storage only and labelled
-  as local. They do not change backend sending.
-- **Field name and phone number**: the backend drops extra keys, so the name and phone are
-  kept in browser storage in connected mode. Coordinates, crop, stage and family names are sent
-  to the backend.
+- **Alerts**: the Alerts screen shows real backend alert history, delivery state,
+  acknowledgement and escalation. In connected mode an awaiting alert has a "Mark as
+  acknowledged" button. Alerts are created by the scheduler/alert API, not by viewing a
+  forecast in the browser.
+- **Outbox**: local outbox delivery is labelled simulated/queued, never real delivery.
+- **Family contacts**: phone number is saved with the field through `PATCH /fields/{id}`.
+  Notification preferences and profile settings stay in browser storage only.
 - **Current temperature**: the app shows the first forecast hour, labelled as forecast, not a
   measured field reading.
 - **Last monitored time**: not available in connected mode.
 
-Backend work still needed: alert history endpoint, reply webhook/status endpoint, field name
-and phone support, contact update endpoint, and verified crop thresholds (current thresholds
-are placeholders). SMS/voice/Telegram delivery and the voice gateway are not part of this
-frontend.
+Remaining limits: no inbound Telegram reply webhook yet; no SMS/voice sending; crop thresholds
+are placeholders until verified; real browser visual review of connected mode is still
+recommended after UI changes.
 
 ## Project structure
 

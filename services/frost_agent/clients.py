@@ -13,8 +13,13 @@ from __future__ import annotations
 
 import json
 import os
+import urllib.error
 import urllib.parse
 import urllib.request
+
+
+class ClientError(RuntimeError):
+    """Raised when a service call fails in cloud mode."""
 
 
 def mode() -> str:
@@ -31,8 +36,17 @@ def _http(method: str, path: str, params: dict | None = None, body: dict | None 
     request = urllib.request.Request(
         url, data=data, method=method, headers={"Content-Type": "application/json"}
     )
-    with urllib.request.urlopen(request, timeout=20) as response:
-        return json.loads(response.read())
+    try:
+        with urllib.request.urlopen(request, timeout=20) as response:
+            return json.loads(response.read())
+    except urllib.error.HTTPError as exc:
+        try:
+            detail = json.loads(exc.read()).get("error", str(exc))
+        except Exception:
+            detail = str(exc)
+        raise ClientError(detail) from exc
+    except (urllib.error.URLError, TimeoutError, OSError, json.JSONDecodeError) as exc:
+        raise ClientError(f"service request failed: {type(exc).__name__}") from exc
 
 
 # ---------- the operations the agent needs ----------
@@ -82,6 +96,87 @@ def evaluate_risk(forecast: dict, crop: str, stage: str, is_recheck: bool = Fals
     return {"risk": risk, "decision": core.decide(risk, is_recheck)}
 
 
+def create_alert(
+    field: dict,
+    risk: dict,
+    decision: str,
+    note: str = "",
+    cycle_key: str | None = None,
+    wait_seconds: float | None = None,
+) -> dict:
+    if mode() == "cloud":
+        body = {"field": field, "risk": risk, "decision": decision, "note": note}
+        if cycle_key:
+            body["cycle_key"] = cycle_key
+        return _http("POST", "/alerts", body=body)
+    from notifier import core
+
+    return core.create_alert(
+        field, risk, decision, note, cycle_key=cycle_key, wait_seconds=wait_seconds
+    )
+
+
+def list_alerts(field_id: str | None = None) -> list[dict]:
+    if mode() == "cloud":
+        params = {"field_id": field_id} if field_id else None
+        return _http("GET", "/alerts", params=params).get("alerts", [])
+    from notifier import core
+
+    return [core.public_alert(r) for r in core.list_alert_records(field_id)]
+
+
+def acknowledge_alert(alert_id: str, text: str = "", source: str = "api") -> dict:
+    if mode() == "cloud":
+        result = _http(
+            "POST",
+            f"/alerts/{alert_id}/ack",
+            body={"text": text, "source": source},
+        )
+        return result
+    from notifier import core
+
+    return core.public_alert(core.record_acknowledgement(alert_id, text=text, source=source))
+
+
+def escalate_alert(alert_id: str) -> dict:
+    if mode() == "cloud":
+        result = _http("POST", f"/alerts/{alert_id}/escalate", body={})
+        if not result.get("escalated"):
+            raise ClientError("escalation was not sent")
+        return result
+    from notifier import core
+
+    record = core.escalate_alert(alert_id)
+    if not record.get("escalated"):
+        raise ClientError("escalation was not sent")
+    return core.public_alert(record)
+
+
+def save_risk_evaluation(field_id: str, evaluation: dict, context: dict | None = None) -> dict:
+    if mode() == "cloud":
+        return _http(
+            "POST",
+            "/risk-evaluations",
+            body={"field_id": field_id, "evaluation": evaluation, "context": context or {}},
+        )
+    from notifier import core
+
+    return core.save_risk_evaluation(field_id, evaluation, context)
+
+
+def get_risk_evaluation(field_id: str) -> dict | None:
+    if mode() == "cloud":
+        try:
+            return _http("GET", f"/risk-evaluations/{field_id}")
+        except ClientError as exc:
+            if "not found" in str(exc).lower():
+                return None
+            raise
+    from notifier import core
+
+    return core.get_risk_evaluation(field_id)
+
+
 def send_alert(field: dict, risk: dict, note: str = "") -> dict:
     if mode() == "cloud":
         return _http("POST", "/notify/alert", body={"field": field, "risk": risk, "note": note})
@@ -100,7 +195,9 @@ def send_escalation(field: dict, risk: dict) -> dict:
 
 def has_replied(field_id: str) -> bool:
     if mode() == "cloud":
-        raise NotImplementedError("reply tracking in cloud mode is on the roadmap")
+        alerts = list_alerts(field_id)
+        latest = alerts[0] if alerts else None
+        return bool(latest and latest.get("acknowledgement_status") == "acknowledged")
     from notifier import core
 
     return core.has_replied(field_id)
@@ -108,7 +205,11 @@ def has_replied(field_id: str) -> bool:
 
 def record_reply(field_id: str, text: str) -> None:
     if mode() == "cloud":
-        raise NotImplementedError("reply tracking in cloud mode is on the roadmap")
+        alerts = list_alerts(field_id)
+        if not alerts:
+            raise ClientError("no alert exists for this field")
+        acknowledge_alert(alerts[0]["id"], text=text, source="reply")
+        return
     from notifier import core
 
     core.record_reply(field_id, text)
@@ -119,3 +220,4 @@ def clear_reply(field_id: str) -> None:
         from notifier import core
 
         core.clear_reply(field_id)
+    # Cloud mode keeps acknowledgement history on alert records; a new cycle has a new alert.

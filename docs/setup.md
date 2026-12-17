@@ -10,10 +10,11 @@ Everything below works on Windows, macOS and Linux. The **core demo needs only G
 | [Python 3.12+](https://www.python.org/downloads/) | All services and tests | Yes |
 | [VS Code](https://code.visualstudio.com) | Editing (extensions: Python, Ruff, YAML) | Recommended |
 | [GitHub CLI](https://cli.github.com) | Creating/pushing the repo from the terminal | Recommended |
-| [Docker Desktop](https://www.docker.com/products/docker-desktop/) | `sam local` (runs Lambdas in containers) | For SAM only |
-| [AWS SAM CLI](https://docs.aws.amazon.com/serverless-application-model/latest/developerguide/install-sam-cli.html) | Run/deploy the serverless backend | For AWS only |
+| [Docker Desktop](https://www.docker.com/products/docker-desktop/) | LocalStack and `sam local` containers | Optional (not needed for local JSON mode) |
+| [AWS SAM CLI](https://docs.aws.amazon.com/serverless-application-model/latest/developerguide/install-sam-cli.html) | Build and run the Lambda handlers locally | Optional (not needed for local JSON mode) |
+| [LocalStack](https://docs.localstack.cloud/) | Local DynamoDB emulation | Optional |
 | [Ollama](https://ollama.com) | Run the Strands agent with a free local model | For the AI agent |
-| [Node.js 20+](https://nodejs.org) | The dashboard (planned) | Later |
+| [Node.js 20+](https://nodejs.org) | The frontend dashboard | Yes for the dashboard |
 | [ffmpeg](https://ffmpeg.org) | Voice processing (planned) | Later |
 
 ### Windows (PowerShell, using winget)
@@ -122,17 +123,59 @@ were invoked. The automated tests use a mocked Gemini model and make no real API
 **Never commit `.env`.** If a token leaks, revoke it in @BotFather straight away.
 (The Telegram sender has not been tested against the live API yet.)
 
-## 6. Optional: the serverless backend with SAM
+## 6. Run the complete application locally (no AWS account)
 
-```bash
-sam build -t infra/template.yaml
-sam local start-api -t infra/template.yaml     # needs Docker running
+### Option A: local API with JSON files (works with Python and Node only)
+
+Terminal 1 (backend handlers behind a small local HTTP server):
+
+```powershell
+cd C:\Projects\frost-guardian
+.venv\Scripts\python.exe scripts\local_api.py
 ```
 
-Then, in another terminal: `curl "http://127.0.0.1:3000/forecast?scenario=frost"`.
+Terminal 2 (frontend in connected mode): copy `frontend/.env.example` to `frontend/.env` and set:
 
-To deploy for real you need an AWS account or a free sandbox:
-`sam deploy --guided -t infra/template.yaml`.
+```dotenv
+VITE_FG_DATA_MODE=api
+VITE_FG_API_BASE_URL=http://127.0.0.1:3000
+```
+
+Then run:
+
+```powershell
+cd C:\Projects\frost-guardian\frontend
+npm install
+npm run dev
+```
+
+Register a field, open its detail page, check forecast/risk, and use the Alerts screen. Alerts
+appear after the scheduler or alert API runs, for example:
+
+```powershell
+cd C:\Projects\frost-guardian
+.venv\Scripts\python.exe -m frost_agent.cli schedule --scenario frost --once
+```
+
+Use `outbox` channel (default) to get simulated `.local/outbox/*.json` files. They are marked
+`simulated=true` and `queued`; they are not real messages. Connected mode does not fall back to
+fake weather when the forecast provider fails.
+
+### Option B: LocalStack DynamoDB and SAM CLI (optional, local emulation)
+
+Install Docker Desktop, SAM CLI, and LocalStack yourself if you want to test the Lambda/DynamoDB
+integration locally. **Do not deploy to AWS and do not enter real AWS credentials.**
+On an i3 / 8 GB laptop, run LocalStack with DynamoDB only. Full commands are in
+[`infra/README.md`](../infra/README.md): start LocalStack, run
+`python infra/localstack_init.py`, then use either `scripts/local_api.py` with
+`FG_DYNAMODB_ENDPOINT=http://localhost:4566` or `sam local start-api -t infra/template.yaml
+--env-vars infra/env.local.json`.
+
+SAM CLI, LocalStack, Docker, and Finch were not installed on the development laptop used for
+this change, so the SAM/LocalStack commands are documented but not run there. The DynamoDB
+adapters are covered by mocked-table tests. The template includes an EventBridge schedule and a
+`ScheduledCheckFunction`; invoke it locally with `sam local invoke ScheduledCheckFunction` and
+one of the event files in `infra/events/`.
 
 ## Troubleshooting
 

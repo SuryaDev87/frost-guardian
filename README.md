@@ -26,7 +26,9 @@ python -m pytest                   # all tests should pass
 python -m frost_agent.cli demo     # simulated frost night; messages land in .local/outbox/
 ```
 
-More options (real Telegram, local AI model, AWS SAM): see [docs/setup.md](docs/setup.md).
+More options (frontend, local HTTP API, LocalStack/SAM, real Telegram, local AI model): see
+[docs/setup.md](docs/setup.md) and [infra/README.md](infra/README.md). The project is local-first:
+no AWS account is required.
 
 ## How it is built
 
@@ -37,24 +39,25 @@ tests. Services only talk through the HTTP contracts in [contracts/openapi.yaml]
 |---|---|---|
 | [`forecast`](services/forecast) | Hourly forecast from Open-Meteo | Working |
 | [`risk_engine`](services/risk_engine) | Frost score, confidence, alert/recheck/ignore | Working (placeholder crop thresholds) |
-| [`field_registry`](services/field_registry) | Fields, crops, who to notify | Working locally; DynamoDB store untested |
-| [`notifier`](services/notifier) | Hindi alert, escalation, reply tracking | Working via outbox; Telegram untested |
-| [`frost_agent`](services/frost_agent) | The nightly loop, as plain code and as a Strands agent | Working (agent needs a model) |
+| [`field_registry`](services/field_registry) | Fields, crops, contacts, updates | Working locally; DynamoDB adapter mock-tested |
+| [`notifier`](services/notifier) | Hindi alert, delivery state, ack, escalation | Working locally with persisted state; outbox simulated; Telegram untested |
+| [`frost_agent`](services/frost_agent) | The nightly loop, scheduler, scheduled handler, Strands agent | Working (agent needs a model) |
 | [`voice_gateway`](services/voice_gateway) | Hindi text-to-speech and speech-to-text | Planned |
-| [`frontend`](frontend) | The child's dashboard | Planned |
+| [`frontend`](frontend) | The child's dashboard | Built; connected mode uses real backend APIs |
 
 Architecture, data flow and design decisions: [docs/architecture.md](docs/architecture.md).
 
 ## Where AWS fits
 
-| AWS tool | Role |
+| AWS/open-source tool | Role |
 |---|---|
 | **Strands Agents** (open source) | The agent that decides, calls tools and escalates |
-| **AWS SAM** (`infra/template.yaml`) | Defines and runs the serverless backend locally and on AWS |
-| **Lambda + API Gateway** | The four HTTP services |
-| **DynamoDB** | Field storage in the cloud |
-| **Lightsail / ECS Fargate** | Planned home for the always-on agent container |
-| **Amplify** | Planned hosting for the dashboard |
+| **AWS SAM CLI** (`infra/template.yaml`) | Local Lambda build/invocation; not run on this laptop yet |
+| **Lambda + API Gateway** | The HTTP service handlers; also run locally through `scripts/local_api.py` |
+| **DynamoDB** | Optional cloud-style storage; default is local JSON |
+| **LocalStack** | Local DynamoDB emulation, configured but not run on this laptop yet |
+| **EventBridge** | Scheduled frost check event in the template; handler tested locally |
+| **Amplify** | Planned hosting for the dashboard; local Vite dev server works today |
 
 ## Roadmap
 
@@ -63,11 +66,11 @@ Architecture, data flow and design decisions: [docs/architecture.md](docs/archit
 - [x] Agent loop with escalation (plain code + Strands)
 - [x] Demo mode that simulates a frost night
 - [ ] Verified crop thresholds from ICAR / state advisories
-- [ ] Telegram bot: send and receive messages
+- [ ] Telegram bot: live send/receive testing
 - [ ] Hindi voice notes (text-to-speech) and voice replies (speech-to-text)
-- [ ] Scheduler for the nightly run and the late recheck
-- [ ] Dashboard (React + Amplify)
-- [ ] Deploy to AWS and record the live demo
+- [x] Scheduler for the nightly run and late recheck, plus scheduled handler
+- [x] Dashboard (React) and local connected-mode API
+- [ ] Optional: deploy to AWS (not required for the local hackathon demo)
 
 ## Contributing
 

@@ -29,5 +29,7 @@ def lambda_handler(event, context=None):
             return _response(400, {"error": "lat and lon are required"})
         hours = int(params.get("hours", 18))
         return _response(200, core.fetch_forecast(params["lat"], params["lon"], hours))
+    except core.ForecastUnavailable as exc:
+        return _response(502, {"error": str(exc)})
     except (core.ForecastError, ValueError) as exc:
         return _response(400, {"error": str(exc)})

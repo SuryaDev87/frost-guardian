@@ -1,19 +1,43 @@
 # notifier service
 
-**One job:** write the message and deliver it - the Hindi alert to the parent, the
-"please call them" note to the child - and remember whether the parent replied.
+**One job:** write and deliver messages, and keep alert delivery, acknowledgement and escalation
+state.
 
 | | |
 |---|---|
-| Code | `core.py` (logic), `handler.py` (AWS Lambda entry) |
-| Endpoints | `POST /notify/alert`, `POST /notify/escalation` |
-| Channels | `outbox` (files in `.local/outbox/`, default) or `telegram` |
+| Code | `core.py` (logic), `store.py` (state storage), `handler.py` (Lambda entry) |
+| Channels | `outbox` (simulated files in `.local/outbox/`, default) or `telegram` |
+| State | local JSON `.local/workflow.json` (default) or DynamoDB when `FG_STATE_TABLE` is set |
 | Tests | `python -m pytest services/notifier` |
 
-Switch channel with `FG_NOTIFY_CHANNEL`. Telegram needs a bot token from @BotFather in
-`TELEGRAM_BOT_TOKEN` (never commit it). The Telegram sender is written but has **not been tested
-against the real Telegram API** yet.
+## Endpoints
 
-The Hindi wording in `render_alert` should be reviewed by a native speaker.
+- `POST /alerts` - create an alert only for decision `alert`, then try delivery once
+- `GET /alerts[?field_id=...]` - alert history with delivery, acknowledgement and escalation
+- `GET /alerts/{alert_id}` - one alert
+- `POST /alerts/{alert_id}/ack` - record a parent/farmer acknowledgement
+- `POST /alerts/{alert_id}/escalate` - safety-checked escalation to the child
+- `POST /risk-evaluations`, `GET /risk-evaluations/{field_id}` - latest risk evaluation
+- Legacy: `POST /notify/alert`, `POST /notify/escalation`
 
-Reply tracking is local-only for now (a file per field in `.local/replies/`).
+## Honest states and safety
+
+- `outbox` is a local simulation. It returns `delivery_status=queued`, `simulated=true`, and
+  never claims real delivery. Escalation in this local demo is also simulated.
+- `telegram` returns `delivered` only when the Telegram API reports `ok=true`; otherwise
+  `failed`. The Telegram sender is written but has **not been tested against the real Telegram
+  API**.
+- Alert creation is refused for `recheck` and `ignore`.
+- Duplicate field/cycle requests return the existing alert without sending again. Escalation is
+  atomically claimed so duplicate scheduler runs do not send twice.
+- Escalation is refused unless delivery succeeded, the parent has not acknowledged, and the wait
+  period (`FG_REPLY_WAIT_SECONDS`, default 2700) has ended.
+- Storage errors and delivery errors are sanitized before saving/returning; tokens and private
+  contact details are not logged.
+
+## Storage testing
+
+`LocalStateStore` is tested. `DynamoDBStateStore` (single table with `pk`/`sk`) is tested with a
+mocked table. Set `FG_DYNAMODB_ENDPOINT` for LocalStack; see `infra/README.md`. LocalStack has
+not been run in this environment. The Hindi wording in `render_alert` still needs review by a
+native speaker.

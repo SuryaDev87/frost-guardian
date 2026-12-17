@@ -1,20 +1,36 @@
 """Field registry: stores the fields people register (crop, location, who to notify).
 
-Two interchangeable stores behind the same three methods (create / get / list):
+Two interchangeable stores behind the same interface (create / get / list / update):
   * JsonFileStore  - a local JSON file, used on your laptop (default)
-  * DynamoDBStore  - Amazon DynamoDB, used when FG_FIELDS_TABLE is set (cloud)
+  * DynamoDBStore  - Amazon DynamoDB (local via LocalStack or AWS) when FG_FIELDS_TABLE is set
 """
 
 from __future__ import annotations
 
 import json
 import os
+import re
+import threading
 import uuid
 from decimal import Decimal
 from pathlib import Path
 
 REQUIRED = ("child_name", "parent_name", "crop", "stage", "lat", "lon")
-OPTIONAL = ("parent_chat_id", "child_chat_id", "language")
+OPTIONAL = (
+    "name",
+    "parent_chat_id",
+    "child_chat_id",
+    "contact_phone",
+    "language",
+)
+EDITABLE = REQUIRED + OPTIONAL
+CROP_STAGES = {
+    "mustard": ("seedling", "flowering", "pod_filling"),
+    "potato": ("vegetative", "tuber_bulking"),
+    "wheat": ("tillering", "flowering", "grain_filling"),
+}
+_SAFE_ID = re.compile(r"[A-Za-z0-9_-]{1,64}")
+_PHONE = re.compile(r"\+?[0-9][0-9\s-]{5,18}")
 
 
 class ValidationError(ValueError):
@@ -25,7 +41,31 @@ def local_dir() -> Path:
     return Path(os.getenv("FG_LOCAL_DIR", ".local"))
 
 
+def _clean_optional(data: dict) -> dict:
+    cleaned = {}
+    if data.get("name"):
+        name = str(data["name"]).strip()
+        if not name or len(name) > 100:
+            raise ValidationError("name must be 1..100 characters")
+        cleaned["name"] = name
+    for key in ("parent_chat_id", "child_chat_id"):
+        if data.get(key):
+            value = str(data[key]).strip()
+            if len(value) > 64:
+                raise ValidationError(f"{key} must be at most 64 characters")
+            cleaned[key] = value
+    if data.get("contact_phone"):
+        phone = str(data["contact_phone"]).strip()
+        digits = re.sub(r"[\s-]", "", phone)
+        if not _PHONE.fullmatch(phone) or not 7 <= len(digits.lstrip("+")) <= 15:
+            raise ValidationError("contact_phone must be 7 to 15 digits, with optional +")
+        cleaned["contact_phone"] = phone
+    return cleaned
+
+
 def validate_field(data: dict) -> dict:
+    if not isinstance(data, dict):
+        raise ValidationError("field must be a JSON object")
     missing = [key for key in REQUIRED if data.get(key) in (None, "")]
     if missing:
         raise ValidationError(f"missing required fields: {', '.join(missing)}")
@@ -38,45 +78,129 @@ def validate_field(data: dict) -> dict:
     cleaned = {
         key: str(data[key]).strip() for key in ("child_name", "parent_name", "crop", "stage")
     }
+    if any(not cleaned[key] for key in ("child_name", "parent_name")):
+        raise ValidationError("child_name and parent_name must not be blank")
+    if len(cleaned["child_name"]) > 100 or len(cleaned["parent_name"]) > 100:
+        raise ValidationError("names must be at most 100 characters")
     cleaned["crop"], cleaned["stage"] = cleaned["crop"].lower(), cleaned["stage"].lower()
-    cleaned.update(lat=lat, lon=lon, language=str(data.get("language") or "hi"))
-    for key in ("parent_chat_id", "child_chat_id"):
-        if data.get(key):
-            cleaned[key] = str(data[key])
+    if cleaned["crop"] not in CROP_STAGES:
+        raise ValidationError(f"unknown crop '{cleaned['crop']}', known: {sorted(CROP_STAGES)}")
+    if cleaned["stage"] not in CROP_STAGES[cleaned["crop"]]:
+        raise ValidationError(
+            f"unknown stage '{cleaned['stage']}' for {cleaned['crop']}, "
+            f"known: {list(CROP_STAGES[cleaned['crop']])}"
+        )
+    language = str(data.get("language") or "hi").strip().lower()
+    if language not in ("en", "hi"):
+        raise ValidationError("language must be 'en' or 'hi'")
+    cleaned.update(lat=lat, lon=lon, language=language)
+    cleaned.update(_clean_optional(data))
     return cleaned
+
+
+def update_field(existing: dict, patch: dict) -> dict:
+    """Apply a partial update to an existing field, then validate the full result."""
+    if not isinstance(patch, dict):
+        raise ValidationError("update body must be a JSON object")
+    unknown = [key for key in patch if key not in EDITABLE]
+    if unknown:
+        raise ValidationError(f"unknown fields: {', '.join(sorted(unknown))}")
+    if not patch:
+        raise ValidationError("no editable fields supplied")
+    merged = {key: existing.get(key) for key in EDITABLE if existing.get(key) is not None}
+    for key, value in patch.items():
+        if key in OPTIONAL and value in (None, ""):
+            merged.pop(key, None)
+        else:
+            merged[key] = value
+    return {**validate_field(merged), "field_id": existing["field_id"]}
+
+
+def _safe_field_id(field_id: str) -> bool:
+    return bool(_SAFE_ID.fullmatch(field_id or ""))
 
 
 class JsonFileStore:
     def __init__(self, path: Path | None = None):
         self.path = path or local_dir() / "fields.json"
+        self._lock = threading.RLock()
 
     def _read(self) -> dict:
         if not self.path.exists():
             return {}
-        return json.loads(self.path.read_text(encoding="utf-8"))
+        try:
+            data = json.loads(self.path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            raise ValidationError("field store file is unreadable") from exc
+        return data if isinstance(data, dict) else {}
+
+    def _write(self, fields: dict) -> None:
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = self.path.with_name(self.path.name + ".tmp")
+        tmp.write_text(json.dumps(fields, indent=2, ensure_ascii=False), encoding="utf-8")
+        os.replace(tmp, self.path)
 
     def create(self, data: dict) -> dict:
         field = {"field_id": uuid.uuid4().hex[:8], **validate_field(data)}
-        fields = self._read()
-        fields[field["field_id"]] = field
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        self.path.write_text(json.dumps(fields, indent=2, ensure_ascii=False), encoding="utf-8")
+        with self._lock:
+            fields = self._read()
+            fields[field["field_id"]] = field
+            self._write(fields)
         return field
 
     def get(self, field_id: str) -> dict | None:
-        return self._read().get(field_id)
+        if not _safe_field_id(field_id):
+            return None
+        with self._lock:
+            return self._read().get(field_id)
 
     def list(self) -> list[dict]:
-        return list(self._read().values())
+        with self._lock:
+            return list(self._read().values())
+
+    def update(self, field_id: str, data: dict) -> dict | None:
+        with self._lock:
+            fields = self._read()
+            existing = fields.get(field_id)
+            if existing is None:
+                return None
+            updated = update_field(existing, data)
+            fields[field_id] = updated
+            self._write(fields)
+            return updated
+
+
+def _dynamodb_resource():
+    import boto3  # imported lazily so local use needs no AWS packages
+
+    kwargs = {}
+    endpoint = (
+        os.getenv("FG_DYNAMODB_ENDPOINT")
+        or os.getenv("AWS_ENDPOINT_URL_DYNAMODB")
+        or os.getenv("AWS_ENDPOINT_URL")
+    )
+    if endpoint:
+        # LocalStack / local DynamoDB: no real AWS account or credentials are needed.
+        kwargs["endpoint_url"] = endpoint
+        kwargs["region_name"] = os.getenv("AWS_DEFAULT_REGION") or "us-east-1"
+        kwargs["aws_access_key_id"] = os.getenv("AWS_ACCESS_KEY_ID") or "test"
+        kwargs["aws_secret_access_key"] = os.getenv("AWS_SECRET_ACCESS_KEY") or "test"
+    elif os.getenv("AWS_DEFAULT_REGION"):
+        kwargs["region_name"] = os.getenv("AWS_DEFAULT_REGION")
+    return boto3.resource("dynamodb", **kwargs)
 
 
 class DynamoDBStore:
-    """Requires `pip install .[aws]`. Not yet exercised against real AWS - see README."""
+    """DynamoDB store. Tested with a mocked table; LocalStack commands are in docs/setup.md."""
 
-    def __init__(self, table_name: str):
-        import boto3  # imported lazily so local use needs no AWS packages
-
-        self.table = boto3.resource("dynamodb").Table(table_name)
+    def __init__(self, table_name: str | None = None, table=None):
+        if table is not None:
+            self.table = table
+            return
+        name = table_name or os.getenv("FG_FIELDS_TABLE")
+        if not name:
+            raise ValidationError("FG_FIELDS_TABLE is not set")
+        self.table = _dynamodb_resource().Table(name)
 
     @staticmethod
     def _to_dynamo(field: dict) -> dict:
@@ -84,7 +208,9 @@ class DynamoDBStore:
 
     @staticmethod
     def _from_dynamo(item: dict) -> dict:
-        return {k: float(v) if isinstance(v, Decimal) else v for k, v in item.items()}
+        from decimal import Decimal as D
+
+        return {k: float(v) if isinstance(v, D) else v for k, v in item.items()}
 
     def create(self, data: dict) -> dict:
         field = {"field_id": uuid.uuid4().hex[:8], **validate_field(data)}
@@ -92,11 +218,34 @@ class DynamoDBStore:
         return field
 
     def get(self, field_id: str) -> dict | None:
+        if not _safe_field_id(field_id):
+            return None
         item = self.table.get_item(Key={"field_id": field_id}).get("Item")
         return self._from_dynamo(item) if item else None
 
     def list(self) -> list[dict]:
-        return [self._from_dynamo(i) for i in self.table.scan().get("Items", [])]
+        fields: list[dict] = []
+        start_key = None
+        while True:
+            kwargs = {}
+            if start_key:
+                kwargs["ExclusiveStartKey"] = start_key
+            page = self.table.scan(**kwargs)
+            fields.extend(self._from_dynamo(i) for i in page.get("Items", []))
+            start_key = page.get("LastEvaluatedKey")
+            if not start_key:
+                break
+        return fields
+
+    def update(self, field_id: str, data: dict) -> dict | None:
+        if not _safe_field_id(field_id):
+            return None
+        existing = self.get(field_id)
+        if existing is None:
+            return None
+        updated = update_field(existing, data)
+        self.table.put_item(Item=self._to_dynamo(updated))
+        return updated
 
 
 def get_store():

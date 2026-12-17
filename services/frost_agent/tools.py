@@ -58,6 +58,11 @@ def get_frost_risk(field_id: str, scenario: str = "", is_recheck: bool = False) 
         return json.dumps({"error": f"no field with id {field_id}"})
     forecast = clients.get_forecast(field["lat"], field["lon"], scenario or None)
     evaluation = clients.evaluate_risk(forecast, field["crop"], field["stage"], is_recheck)
+    clients.save_risk_evaluation(
+        field_id,
+        evaluation,
+        context={"scenario": scenario or "live", "is_recheck": is_recheck},
+    )
     _last_risk[field_id] = evaluation["risk"]
     _last_decision[field_id] = evaluation["decision"]
     _alert_sent_at.pop(field_id, None)
@@ -72,8 +77,11 @@ def send_alert_to_parent(field_id: str, note: str = "") -> str:
         field_id: The id of the registered field.
         note: Optional extra sentence in simple Hindi to append to the standard alert.
     """
-    field, risk = clients.get_field(field_id), _last_risk.get(field_id)
-    decision = _last_decision.get(field_id)
+    field = clients.get_field(field_id)
+    saved = clients.get_risk_evaluation(field_id) if field else None
+    evaluation = (saved or {}).get("evaluation") if saved else None
+    risk = evaluation["risk"] if evaluation else _last_risk.get(field_id)
+    decision = evaluation["decision"] if evaluation else _last_decision.get(field_id)
     if not field or not risk or not decision:
         return _refuse(
             f"refused: no risk evaluation for field {field_id}. "
@@ -124,8 +132,11 @@ def escalate_to_child(field_id: str) -> str:
     Args:
         field_id: The id of the registered field.
     """
-    field, risk = clients.get_field(field_id), _last_risk.get(field_id)
-    decision = _last_decision.get(field_id)
+    field = clients.get_field(field_id)
+    saved = clients.get_risk_evaluation(field_id) if field else None
+    evaluation = (saved or {}).get("evaluation") if saved else None
+    risk = evaluation["risk"] if evaluation else _last_risk.get(field_id)
+    decision = evaluation["decision"] if evaluation else _last_decision.get(field_id)
     if not field or not risk or not decision:
         return _refuse(
             f"refused: no risk evaluation for field {field_id}. "

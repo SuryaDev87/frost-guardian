@@ -5,12 +5,12 @@
 ```mermaid
 flowchart LR
     subgraph Trigger
-      S[Scheduler<br/>evening + late recheck]
+      S[Scheduler<br/>evening + late recheck<br/>EventBridge / local scheduled handler]
     end
     subgraph Agent["frost_agent (Strands Agents)"]
       A[Agent loop<br/>check - alert - wait - escalate]
     end
-    subgraph Services["Serverless services (Lambda + API Gateway)"]
+    subgraph Services["Service handlers (Lambda + API Gateway / local API)"]
       F[forecast]
       R[risk_engine]
       G[field_registry]
@@ -22,8 +22,9 @@ flowchart LR
     A -->|/fields| G
     A -->|POST /notify/*| N
     F --> OM[(Open-Meteo API)]
-    G --> D[(DynamoDB / JSON file)]
-    N --> P([Parent: Hindi alert])
+    G --> D[(Local JSON / DynamoDB via LocalStack)]
+    N --> S2[(Workflow state: alerts, ack, escalation, risk evaluation)]
+    N --> P([Parent: Hindi alert or simulated outbox])
     N --> C([Child: escalation])
     P -. voice reply .-> N
 ```
@@ -35,7 +36,7 @@ flowchart LR
 | `forecast` | Fetching and normalising weather | crops, people, messages |
 | `risk_engine` | Frost scoring and the alert policy | where the forecast came from, who gets told |
 | `field_registry` | Fields and their owners | weather, risk |
-| `notifier` | Message wording, delivery, reply state | how risk is calculated |
+| `notifier` | Message wording, delivery, alert/ack/escalation and risk-evaluation state | how risk is calculated |
 | `frost_agent` | The sequence of steps and judgement | the internals of any other service |
 
 Services communicate only through the contracts in `contracts/openapi.yaml`.
@@ -46,9 +47,9 @@ Services communicate only through the contracts in `contracts/openapi.yaml`.
 | | Local mode (`FG_MODE=local`) | Cloud mode (`FG_MODE=cloud`) |
 |---|---|---|
 | How services are called | In-process Python calls | HTTP to API Gateway |
-| Storage | JSON file in `.local/` | DynamoDB |
-| Messages | `.local/outbox/` or Telegram | Telegram |
-| Needs an AWS account | No | Yes (or the free sandbox) |
+| Storage | Local JSON files in `.local/` | HTTP to the local API; DynamoDB if configured |
+| Messages | `.local/outbox/` (simulated) or Telegram | Simulated outbox or Telegram |
+| Needs an AWS account | No | No for local API/LocalStack; real cloud is not required |
 
 ## Nightly flow
 
@@ -72,7 +73,18 @@ Services communicate only through the contracts in `contracts/openapi.yaml`.
 - **Self-contained services.** Each service folder can be deployed on its own; small duplication
   (such as `local_dir()`) is accepted to avoid a shared library.
 
+## Local-first implementation notes
+
+- `scripts/local_api.py` runs the Lambda handlers as a local HTTP API with local JSON storage.
+- `FG_DYNAMODB_ENDPOINT` points both DynamoDB adapters at LocalStack; the adapters are covered
+  by mocked-table tests. LocalStack/SAM were not run on the development laptop.
+- Alerts, delivery state, acknowledgements, escalations and risk evaluations are persisted in
+  the notifier state store. Duplicate alert creation and escalation claims are safe against
+  repeated execution.
+- The Strands agent tools still use their legacy per-process wait timer and direct-send path;
+  the scheduler/API workflow uses the persistent store.
+
 ## What is not built yet
 
-Telegram receive/webhook, voice (TTS/STT), scheduler, dashboard, cloud-mode reply tracking.
-See the roadmap in the README.
+Telegram receive/webhook, voice (TTS/STT), and live browser testing of connected mode. AWS
+Secrets Manager wiring is documented for a real deployment only. See the roadmap in the README.
