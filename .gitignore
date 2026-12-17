@@ -24,6 +24,7 @@ samconfig.toml
 # Node (frontend)
 node_modules/
 dist/
+*.tsbuildinfo
 
 # Editors / OS
 .vscode/*
