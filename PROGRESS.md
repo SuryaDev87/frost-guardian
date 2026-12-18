@@ -7,6 +7,48 @@ Last updated: 2026-12-18
 Development branch: `surya`
 Architecture: local-first (no AWS account, deployment, or billing required)
 
+## 2026-12-18 verified local AWS handover milestone
+
+This milestone was executed in the current workspace; no AWS account or paid resources were used.
+
+### PASS
+
+- **DynamoDB Local:** reachable on `127.0.0.1:4566`; `frost-guardian-fields-dev` and
+  `frost-guardian-state-dev` existed after restart.
+- **DynamoDB persistence:** stopped and restarted both DynamoDB Local and the local API, then
+  verified field `e7db0f1d` remained available with its updated name and `pod_filling` stage.
+- **Local API:** reachable on `127.0.0.1:3100`; create/read/update passed against DynamoDB
+  Local using a unique verification field.
+- **HTTP errors:** invalid field creation returned HTTP 400 and a missing field lookup returned
+  HTTP 404.
+- **Forecast:** demo frost forecast returned `source=demo:frost` with 18 hours.
+- **Scheduled reminders:** deterministic scheduled alert passed; a duplicate run returned
+  `duplicate=true`; forced reminder processing created a notification; risk evaluation was
+  persisted; notification feed returned the alert/reminder history.
+- **Direct DynamoDB read:** the corrected verification script read the created field directly
+  with boto3 from `frost-guardian-fields-dev`.
+- **SAM:** `sam validate -t infra/template.yaml` returned exit 0 and
+  `sam build -t infra/template.yaml` completed successfully. No Lambda/API deployment occurred.
+- **Backend:** 169 tests passed and 1 live-Gemini test skipped.
+- **Frontend:** full Vitest rerun passed 42 tests; ESLint, TypeScript typecheck, and production
+  build passed.
+- **Strands risk tool:** the actual `get_frost_risk` tool returned a critical frost result and
+  `decision=alert` for the persisted field using the `demo:frost` scenario.
+- **Missing AI provider:** `/explain` returned HTTP 503 with a clear Ollama-package/configuration
+  message and kept deterministic risk results available.
+
+### BLOCKED
+
+- Docker and a working Docker daemon are unavailable, so SAM local invoke/start-api and real
+  Lambda-container execution were not run.
+- Live Gemini inference was not run because `GEMINI_API_KEY` is absent.
+- Live WhatsApp delivery was not run because provider credentials and a real provider response
+  are absent.
+- AWS cloud deployment was not attempted.
+- Live Telegram delivery and reply handling remain unverified.
+
+The crop thresholds remain provisional and are not scientifically validated.
+
 ## 2026-12-18 reliability, AI fix and reminder milestone
 
 - **AI `/explain` root cause:** the default `FG_MODEL_PROVIDER=ollama` made Strands import
