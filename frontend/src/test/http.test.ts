@@ -148,4 +148,14 @@ describe('http adapter', () => {
     vi.stubEnv('VITE_FG_API_BASE_URL', '')
     await expect(apiAdapter.listFields()).rejects.toBeInstanceOf(ApiError)
   })
+
+  it('deletes a field with DELETE /fields/{id}', async () => {
+    vi.stubEnv('VITE_FG_API_BASE_URL', 'https://api.example.test')
+    const fetchMock = mockFetch(200, { deleted: true, field_id: 'abc12345' })
+    await apiAdapter.deleteField('abc12345')
+    expect(fetchMock).toHaveBeenCalledWith(
+      'https://api.example.test/fields/abc12345',
+      expect.objectContaining({ method: 'DELETE' }),
+    )
+  })
 })

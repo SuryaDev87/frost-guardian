@@ -7,10 +7,10 @@ import {
   Button,
   buttonStyles,
   Card,
+  Checkbox,
   EmptyState,
   LoadingBlock,
   PageHeader,
-  Toggle,
 } from '../components/ui'
 import { ackKey, escalationKey } from '../lib/labels'
 import { readContacts, readPrefs, writeContacts, writePrefs, type NotificationPrefs } from '../lib/prefs'
@@ -83,7 +83,7 @@ export function FamilyPage() {
       <PageHeader title={t('family.title')} subtitle={t('family.subtitle')} />
 
       <div className="grid gap-5 lg:grid-cols-2">
-        <Card className="p-5">
+        <Card snowCap="top-left-long" className="p-5">
           <h2 className="flex items-center gap-2 text-lg font-bold">
             <Users size={19} className="text-forest-700" aria-hidden="true" />
             {t('family.primaryTitle')}
@@ -148,7 +148,7 @@ export function FamilyPage() {
         </Card>
 
         <div className="space-y-5">
-          <Card className="p-5">
+          <Card snowCap="top-right" className="p-5">
             <h2 className="flex items-center gap-2 text-lg font-bold">
               <HeartHandshake size={19} className="text-forest-700" aria-hidden="true" />
               {t('family.ackTitle')}
@@ -173,7 +173,7 @@ export function FamilyPage() {
             </div>
           </Card>
 
-          <Card className="p-5">
+          <Card snowCap="short-2" className="p-5">
             <h2 className="text-lg font-bold">{t('family.howTitle')}</h2>
             <ol className="mt-3 space-y-2.5 text-sm">
               {(['family.howStep1', 'family.howStep2', 'family.howStep3'] as const).map(
@@ -193,21 +193,21 @@ export function FamilyPage() {
           </Card>
         </div>
 
-        <Card className="p-5 lg:col-span-2">
+        <Card snowCap="long" className="p-5 lg:col-span-2">
           <h2 className="text-lg font-bold">{t('family.prefsTitle')}</h2>
           <p className="mt-0.5 text-sm text-muted">{t('family.prefsSub')}</p>
           <div className="mt-3 divide-y divide-cream-200">
-            <Toggle
+            <Checkbox
               label={t('family.prefsAlerts')}
               checked={prefs.frostWarnings}
               onChange={(value) => setPrefs({ ...prefs, frostWarnings: value })}
             />
-            <Toggle
+            <Checkbox
               label={t('family.prefsReminders')}
               checked={prefs.recheckReminders}
               onChange={(value) => setPrefs({ ...prefs, recheckReminders: value })}
             />
-            <Toggle
+            <Checkbox
               label={t('family.prefsAck')}
               checked={prefs.confirmWarnings}
               onChange={(value) => setPrefs({ ...prefs, confirmWarnings: value })}

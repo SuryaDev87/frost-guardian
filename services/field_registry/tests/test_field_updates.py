@@ -30,6 +30,9 @@ class FakeTable:
     def scan(self):
         return {"Items": [dict(item) for item in self.items.values()]}
 
+    def delete_item(self, Key):
+        self.items.pop(Key["field_id"], None)
+
 
 def test_create_validates_and_stores_name_and_phone(tmp_path):
     store = core.JsonFileStore(tmp_path / "fields.json")
@@ -107,3 +110,30 @@ def test_dynamodb_store_create_get_update_list_with_mock_table():
     assert updated["contact_phone"] == "9876543210"
     assert store.list() == [updated]
     assert store.update("missing", {"name": "x"}) is None
+    assert store.delete(created["field_id"]) is True
+    assert store.get(created["field_id"]) is None
+    assert store.delete(created["field_id"]) is False
+
+
+def test_delete_field_handler(tmp_path):
+    store = core.JsonFileStore(tmp_path / "fields.json")
+    created = store.create(VALID)
+    res = handler.lambda_handler(
+        {
+            "routeKey": "DELETE /fields/{field_id}",
+            "pathParameters": {"field_id": created["field_id"]},
+        },
+        store=store,
+    )
+    assert res["statusCode"] == 200
+    assert json.loads(res["body"]) == {"deleted": True, "field_id": created["field_id"]}
+    assert store.get(created["field_id"]) is None
+
+    missing = handler.lambda_handler(
+        {
+            "routeKey": "DELETE /fields/{field_id}",
+            "pathParameters": {"field_id": created["field_id"]},
+        },
+        store=store,
+    )
+    assert missing["statusCode"] == 404

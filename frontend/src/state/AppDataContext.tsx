@@ -36,6 +36,7 @@ interface AppDataValue {
   selectField: (fieldId: string) => void
   refresh: () => void
   addField: (input: FieldInput) => Promise<Field>
+  deleteField: (fieldId: string) => Promise<void>
   setDemoScenario: (scenario: DemoScenario) => void
   resetDemoFields: () => void
 }
@@ -113,6 +114,22 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
       return field
     },
     [refresh, selectField],
+  )
+
+  const deleteField = useCallback(
+    async (fieldId: string) => {
+      await dataAdapter.deleteField(fieldId)
+      if (selectedFieldId === fieldId) {
+        setSelectedFieldId(null)
+        try {
+          window.localStorage.removeItem(SELECTED_KEY)
+        } catch {
+          // Ignore storage failures.
+        }
+      }
+      refresh()
+    },
+    [refresh, selectedFieldId],
   )
 
   // Load fields and the alert feed.
@@ -211,6 +228,7 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
       selectField,
       refresh,
       addField,
+      deleteField,
       setDemoScenario,
       resetDemoFields,
     }),
@@ -229,6 +247,7 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
       selectField,
       refresh,
       addField,
+      deleteField,
       setDemoScenario,
       resetDemoFields,
     ],

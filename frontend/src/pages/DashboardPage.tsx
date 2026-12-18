@@ -18,6 +18,7 @@ import {
   EmptyState,
   ErrorNotice,
   LoadingBlock,
+  SelectMenu,
 } from '../components/ui'
 import { actionKey, firstForecastTemp, riskLevelFromDecision } from '../lib/risk'
 import { formatDateTime, formatTemp } from '../lib/format'
@@ -26,6 +27,7 @@ import {
   cropLabel,
   deliveryKey,
   escalationKey,
+  formatAlertMessage,
   severityKey,
   stageLabel,
 } from '../lib/labels'
@@ -97,20 +99,19 @@ export function DashboardPage() {
           <p className="mt-0.5 text-muted">{t('dashboard.greetingSub')}</p>
         </div>
 
-        <label className="flex flex-col gap-1 text-sm font-semibold sm:min-w-64">
-          <span>{t('dashboard.fieldSelector')}</span>
-          <select
+        <div className="flex flex-col gap-1.5 text-sm font-semibold sm:min-w-68">
+          <span className="text-charcoal">{t('dashboard.fieldSelector')}</span>
+          <SelectMenu
             value={selectedFieldId ?? ''}
-            onChange={(event) => selectField(event.target.value)}
-            className="fg-input"
-          >
-            {fields.map((field) => (
-              <option key={field.field_id} value={field.field_id}>
-                {field.name}
-              </option>
-            ))}
-          </select>
-        </label>
+            onChange={(value) => selectField(value)}
+            ariaLabel={t('dashboard.fieldSelector')}
+            options={fields.map((field) => ({
+              value: field.field_id,
+              label: field.name,
+              sublabel: `${cropLabel(t, field.crop)} · ${stageLabel(t, field.stage)}`,
+            }))}
+          />
+        </div>
       </div>
 
       {error ? (
@@ -143,42 +144,50 @@ export function DashboardPage() {
       {evaluation && forecast ? (
         <>
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <Card className="p-4">
-              <div className="flex items-center gap-2 text-xs font-semibold text-muted">
+            <Card interactive snowCap="short" className="p-4">
+              <div className="flex items-center gap-2 text-xs font-semibold text-sky-700">
                 <Thermometer size={16} aria-hidden="true" />
                 {t('dashboard.currentTemp')}
               </div>
-              <p className="mt-2 text-2xl font-extrabold">{formatTemp(currentTemp)}</p>
+              <p className="mt-2 text-2xl font-extrabold text-sky-600">
+                {formatTemp(currentTemp)}
+              </p>
               <p className="mt-1 text-xs text-muted">{t('forecast.observedNote')}</p>
             </Card>
-            <Card className="p-4">
+            <Card interactive snowCap="short-2" className="p-4">
               <div className="flex items-center gap-2 text-xs font-semibold text-muted">
                 <CalendarClock size={16} aria-hidden="true" />
                 {t('dashboard.expectedLow')}
               </div>
-              <p className="mt-2 text-2xl font-extrabold">
+              <p
+                className={`mt-2 text-2xl font-extrabold ${
+                  evaluation.risk.min_temp_c <= evaluation.risk.critical_c
+                    ? 'text-danger-600'
+                    : 'text-sky-600'
+                }`}
+              >
                 {formatTemp(evaluation.risk.min_temp_c)}
               </p>
               <p className="mt-1 text-xs text-muted">
                 {t('common.time')}: {formatDateTime(evaluation.risk.worst_hour, language)}
               </p>
             </Card>
-            <Card className="p-4">
+            <Card interactive snowCap="short-3" className="p-4">
               <div className="text-xs font-semibold text-muted">
                 {t('dashboard.cropThreshold')}
               </div>
-              <p className="mt-2 text-2xl font-extrabold">
+              <p className="mt-2 text-2xl font-extrabold text-amber-600">
                 {formatTemp(evaluation.risk.critical_c)}
               </p>
               <p className="mt-1 text-xs text-muted">
                 {cropLabel(t, evaluation.risk.crop)} · {stageLabel(t, evaluation.risk.stage)}
               </p>
             </Card>
-            <Card className="p-4">
+            <Card interactive snowCap="top-right" className="p-4">
               <div className="text-xs font-semibold text-muted">
                 {t('dashboard.confidence')}
               </div>
-              <p className="mt-2 text-2xl font-extrabold">
+              <p className="mt-2 text-2xl font-extrabold text-forest-700">
                 {t(`confidence.${evaluation.risk.confidence}` as const)}
               </p>
               <p className="mt-1 text-xs text-muted">
@@ -188,7 +197,7 @@ export function DashboardPage() {
           </div>
 
           <div className="grid gap-4 lg:grid-cols-2">
-            <Card className="p-5">
+            <Card snowCap="top-left-long" className="p-5">
               <h2 className="text-lg font-bold">{t('dashboard.whyTitle')}</h2>
               <p className="mt-0.5 text-sm text-muted">{t('dashboard.whySub')}</p>
               <ul className="mt-4 space-y-2.5">
@@ -204,7 +213,7 @@ export function DashboardPage() {
               </ul>
             </Card>
 
-            <Card className="p-5">
+            <Card snowCap="long-3" className="p-5">
               <h2 className="text-lg font-bold">{t('dashboard.actionTitle')}</h2>
               <p className="mt-0.5 text-sm text-muted">{t('dashboard.actionSub')}</p>
               <p className="mt-4 rounded-2xl bg-cream-100 p-4 text-sm font-medium leading-relaxed">
@@ -231,7 +240,7 @@ export function DashboardPage() {
           </Card>
 
           <div className="grid gap-4 lg:grid-cols-2">
-            <Card className="p-5">
+            <Card snowCap="top-left" className="p-5">
               <div className="flex items-start justify-between gap-3">
                 <div>
                   <h2 className="text-lg font-bold">{t('dashboard.recentAlerts')}</h2>
@@ -266,7 +275,7 @@ export function DashboardPage() {
                               ? 'red'
                               : alert.severity === 'warning'
                                 ? 'amber'
-                                : 'neutral'
+                                : 'blue'
                           }
                         >
                           {t(severityKey(alert.severity))}
@@ -278,7 +287,9 @@ export function DashboardPage() {
                           {formatDateTime(alert.created_at, language)}
                         </span>
                       </div>
-                      <p className="mt-2 text-sm">{alert.message}</p>
+                      <p className="mt-2 whitespace-pre-line text-sm">
+                        {formatAlertMessage(alert, t)}
+                      </p>
                       <div className="mt-2 grid gap-1 text-xs text-muted">
                         <span>
                           {t('alerts.delivery')}: {t(deliveryKey(alert.delivery))}
@@ -296,7 +307,7 @@ export function DashboardPage() {
               )}
             </Card>
 
-            <Card className="p-5">
+            <Card snowCap="long-2" className="p-5">
               <div className="flex items-start justify-between gap-3">
                 <div>
                   <h2 className="flex items-center gap-2 text-lg font-bold">
@@ -310,8 +321,18 @@ export function DashboardPage() {
                 </Link>
               </div>
 
-              <div className="mt-4 rounded-2xl bg-cream-100 p-4">
-                <p className="text-base font-bold">
+              <div
+                className={`mt-4 rounded-2xl border p-4 ${
+                  evaluation.decision === 'alert'
+                    ? 'border-danger-100 bg-danger-50'
+                    : 'border-forest-200 bg-forest-50'
+                }`}
+              >
+                <p
+                  className={`text-base font-bold ${
+                    evaluation.decision === 'alert' ? 'text-danger-700' : 'text-forest-800'
+                  }`}
+                >
                   {evaluation.decision === 'alert'
                     ? t('dashboard.familyWaiting')
                     : t('dashboard.familyNotNeeded')}

@@ -1,15 +1,37 @@
 import { describe, expect, it } from 'vitest'
+import { dictionaries, SUPPORTED_LANGUAGES } from '../i18n'
 import { en } from '../i18n/en'
 import { hi } from '../i18n/hi'
 
 describe('translations', () => {
-  it('has the same keys in English and Hindi', () => {
-    expect(Object.keys(hi).sort()).toEqual(Object.keys(en).sort())
+  it('supports English, Hindi, and all 9 requested regional Indian languages', () => {
+    expect(SUPPORTED_LANGUAGES).toEqual([
+      'en',
+      'hi',
+      'te',
+      'ta',
+      'kn',
+      'ml',
+      'bn',
+      'mr',
+      'gu',
+      'or',
+      'pa',
+    ])
   })
 
-  it('has no empty strings', () => {
-    for (const [key, value] of [...Object.entries(en), ...Object.entries(hi)]) {
-      expect(value.trim(), key).not.toBe('')
+  it('has the exact same keys across every language', () => {
+    const expected = Object.keys(en).sort()
+    for (const code of SUPPORTED_LANGUAGES) {
+      expect(Object.keys(dictionaries[code]).sort(), code).toEqual(expected)
+    }
+  })
+
+  it('has no empty strings in any language', () => {
+    for (const code of SUPPORTED_LANGUAGES) {
+      for (const [key, value] of Object.entries(dictionaries[code])) {
+        expect(value.trim(), `${code}.${key}`).not.toBe('')
+      }
     }
   })
 

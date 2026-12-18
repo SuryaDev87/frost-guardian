@@ -44,4 +44,23 @@ describe('demo adapter', () => {
     expect(feed.alerts[0].acknowledgement).toBe('awaiting')
     expect(feed.alerts[0].escalation).toBe('waiting_period')
   })
+
+  it('creates and deletes a demo field', async () => {
+    const created = await demoAdapter.createField({
+      name: 'Test field',
+      parent_name: 'Papa',
+      child_name: 'Aarav',
+      crop: 'wheat',
+      stage: 'flowering',
+      lat: 26.9124,
+      lon: 75.7873,
+      location_name: 'Jaipur, Rajasthan',
+    })
+    let fields = await demoAdapter.listFields()
+    expect(fields.some((f) => f.field_id === created.field_id)).toBe(true)
+
+    await demoAdapter.deleteField(created.field_id)
+    fields = await demoAdapter.listFields()
+    expect(fields.some((f) => f.field_id === created.field_id)).toBe(false)
+  })
 })

@@ -159,6 +159,8 @@ class JsonFileStore:
             return list(self._read().values())
 
     def update(self, field_id: str, data: dict) -> dict | None:
+        if not _safe_field_id(field_id):
+            return None
         with self._lock:
             fields = self._read()
             existing = fields.get(field_id)
@@ -168,6 +170,17 @@ class JsonFileStore:
             fields[field_id] = updated
             self._write(fields)
             return updated
+
+    def delete(self, field_id: str) -> bool:
+        if not _safe_field_id(field_id):
+            return False
+        with self._lock:
+            fields = self._read()
+            if field_id not in fields:
+                return False
+            del fields[field_id]
+            self._write(fields)
+            return True
 
 
 def _dynamodb_resource():
@@ -246,6 +259,15 @@ class DynamoDBStore:
         updated = update_field(existing, data)
         self.table.put_item(Item=self._to_dynamo(updated))
         return updated
+
+    def delete(self, field_id: str) -> bool:
+        if not _safe_field_id(field_id):
+            return False
+        existing = self.get(field_id)
+        if existing is None:
+            return False
+        self.table.delete_item(Key={"field_id": field_id})
+        return True
 
 
 def get_store():

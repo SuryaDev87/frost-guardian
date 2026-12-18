@@ -67,7 +67,10 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return body as T
 }
 
-type LocalLabels = Record<string, { name?: string; contact_phone?: string }>
+type LocalLabels = Record<
+  string,
+  { name?: string; contact_phone?: string; location_name?: string }
+>
 
 function readLabels(): LocalLabels {
   try {
@@ -110,6 +113,7 @@ function withLabel(field: BackendField, labels: LocalLabels): Field {
     ...field,
     name: field.name ?? local.name ?? `${titleCase(field.crop)} field`,
     contact_phone: field.contact_phone ?? local.contact_phone,
+    location_name: local.location_name,
   }
 }
 
@@ -221,6 +225,7 @@ export const apiAdapter: DataAdapter = {
     labels[created.field_id] = {
       name: input.name.trim() || `${titleCase(created.crop)} field`,
       contact_phone: input.contact_phone?.trim() || undefined,
+      location_name: input.location_name?.trim() || undefined,
     }
     writeLabels(labels)
     return withLabel(created, labels)
@@ -247,9 +252,21 @@ export const apiAdapter: DataAdapter = {
       ...(labels[updated.field_id] ?? {}),
       name: updated.name ?? labels[updated.field_id]?.name,
       contact_phone: updated.contact_phone ?? labels[updated.field_id]?.contact_phone,
+      location_name: update.location_name?.trim() || labels[updated.field_id]?.location_name,
     }
     writeLabels(labels)
     return withLabel(updated, labels)
+  },
+
+  async deleteField(fieldId: string) {
+    await request(`/fields/${encodeURIComponent(fieldId)}`, {
+      method: 'DELETE',
+    })
+    const labels = readLabels()
+    if (fieldId in labels) {
+      delete labels[fieldId]
+      writeLabels(labels)
+    }
   },
 
   async acknowledgeAlert(alertId: string) {

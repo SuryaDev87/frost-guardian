@@ -52,6 +52,7 @@ function seedFields(): Field[] {
       stage: 'flowering',
       lat: 26.2183,
       lon: 78.1828,
+      location_name: 'Gwalior, Madhya Pradesh',
       language: 'hi',
     },
   ]
@@ -62,7 +63,7 @@ function readStoredFields(): Field[] {
     const raw = window.localStorage.getItem(DEMO_FIELDS_KEY)
     if (!raw) return seedFields()
     const parsed = JSON.parse(raw) as unknown
-    if (!Array.isArray(parsed) || parsed.length === 0) return seedFields()
+    if (!Array.isArray(parsed)) return seedFields()
     return parsed as Field[]
   } catch {
     return seedFields()
@@ -239,6 +240,7 @@ export const demoAdapter: DataAdapter = {
       stage: input.stage.toLowerCase(),
       lat: input.lat,
       lon: input.lon,
+      location_name: input.location_name?.trim() || undefined,
       contact_phone: input.contact_phone?.trim() || undefined,
       child_chat_id: input.child_chat_id?.trim() || undefined,
       language: 'hi',
@@ -262,6 +264,9 @@ export const demoAdapter: DataAdapter = {
       ...(update.stage !== undefined ? { stage: update.stage } : {}),
       ...(update.lat !== undefined ? { lat: update.lat } : {}),
       ...(update.lon !== undefined ? { lon: update.lon } : {}),
+      ...(update.location_name !== undefined
+        ? { location_name: update.location_name.trim() || undefined }
+        : {}),
       ...(update.contact_phone !== undefined
         ? { contact_phone: update.contact_phone.trim() || undefined }
         : {}),
@@ -275,6 +280,14 @@ export const demoAdapter: DataAdapter = {
     demoFields = [...demoFields.slice(0, index), updated, ...demoFields.slice(index + 1)]
     writeStoredFields(demoFields)
     return updated
+  },
+
+  async deleteField(fieldId) {
+    demoFields = readStoredFields()
+    const next = demoFields.filter((field) => field.field_id !== fieldId)
+    if (next.length === demoFields.length) throw new Error('Field not found.')
+    demoFields = next
+    writeStoredFields(demoFields)
   },
 
   async acknowledgeAlert() {

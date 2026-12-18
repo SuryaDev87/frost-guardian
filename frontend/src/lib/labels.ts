@@ -1,6 +1,7 @@
 import type { TranslationKey } from '../i18n/en'
 import type {
   AckState,
+  AlertRecord,
   DeliveryState,
   EscalationState,
   RiskLevel,
@@ -76,4 +77,37 @@ export function riskTone(
   if (level === 'warning') return 'red'
   if (level === 'watch') return 'amber'
   return 'green'
+}
+
+const HI_ALERT_PATTERN =
+  /^⚠️\s*पाले की चेतावनी:\s*आज रात लगभग\s+([^\s]+)\s+बजे तापमान\s+(-?\d+(?:\.\d+)?°C)\s+तक गिर सकता है।[\s\S]*?कुछ पूछना हो तो जवाब दें।(?:\n([\s\S]+))?$/
+
+export function formatAlertMessage(
+  alert: Pick<AlertRecord, 'message' | 'crop' | 'decision' | 'simulated'>,
+  t: (key: TranslationKey, vars?: Record<string, string>) => string,
+): string {
+  const raw = alert.message.trim()
+  if (!raw) return ''
+
+  if (alert.simulated) {
+    if (raw.startsWith('Simulated frost warning:')) {
+      return t('alerts.demoFrostMessage')
+    }
+    if (raw.startsWith('Simulated borderline night:')) {
+      return t('alerts.demoBorderlineMessage')
+    }
+  }
+
+  const match = raw.match(HI_ALERT_PATTERN)
+  if (match) {
+    const [, time, temp, note] = match
+    const localized = t('alerts.frostAlertTemplate', {
+      time,
+      temp,
+      crop: cropLabel(t, alert.crop || 'mustard'),
+    })
+    return note ? `${localized}\n${note.trim()}` : localized
+  }
+
+  return alert.message
 }

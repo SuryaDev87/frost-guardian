@@ -5,7 +5,7 @@
 | | |
 |---|---|
 | Code | `core.py` (logic + two stores), `handler.py` (AWS Lambda entry) |
-| Endpoints | `POST /fields`, `GET /fields`, `GET /fields/{field_id}`, `PATCH /fields/{field_id}` |
+| Endpoints | `POST /fields`, `GET /fields`, `GET /fields/{field_id}`, `PATCH /fields/{field_id}`, `DELETE /fields/{field_id}` |
 | Storage | local JSON file (default) or DynamoDB when `FG_FIELDS_TABLE` is set |
 | AWS/local | SAM Lambda; set `FG_DYNAMODB_ENDPOINT` for LocalStack DynamoDB |
 | Tests | `python -m pytest services/field_registry` |

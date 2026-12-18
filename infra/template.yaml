@@ -38,7 +38,7 @@ Resources:
     Properties:
       CorsConfiguration:
         AllowOrigins: [!Ref AllowedOrigin]
-        AllowMethods: [GET, POST, PATCH, OPTIONS]
+        AllowMethods: [GET, POST, PATCH, DELETE, OPTIONS]
         AllowHeaders: [Content-Type]
 
   FieldsTable:
@@ -133,6 +133,12 @@ Resources:
           Properties:
             ApiId: !Ref Api
             Method: PATCH
+            Path: /fields/{field_id}
+        DeleteField:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Method: DELETE
             Path: /fields/{field_id}
 
   NotifierFunction:

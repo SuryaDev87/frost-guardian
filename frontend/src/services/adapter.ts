@@ -9,7 +9,24 @@ function resolveAdapter(): DataAdapter {
   return useApi ? apiAdapter : demoAdapter
 }
 
-export const dataAdapter: DataAdapter = resolveAdapter()
+export const dataAdapter: DataAdapter = {
+  get mode() {
+    return resolveAdapter().mode
+  },
+  get isDemo() {
+    return resolveAdapter().isDemo
+  },
+  listFields: () => resolveAdapter().listFields(),
+  getField: (fieldId) => resolveAdapter().getField(fieldId),
+  createField: (input) => resolveAdapter().createField(input),
+  updateField: (fieldId, update) => resolveAdapter().updateField(fieldId, update),
+  deleteField: (fieldId) => resolveAdapter().deleteField(fieldId),
+  acknowledgeAlert: (alertId) => resolveAdapter().acknowledgeAlert(alertId),
+  getForecast: (field, scenario) => resolveAdapter().getForecast(field, scenario),
+  evaluateRisk: (forecast, crop, stage, isRecheck) =>
+    resolveAdapter().evaluateRisk(forecast, crop, stage, isRecheck),
+  listAlerts: (fields, scenario) => resolveAdapter().listAlerts(fields, scenario),
+}
 
 const envScenario = (import.meta.env.VITE_FG_DEMO_SCENARIO ?? '').trim().toLowerCase()
 const scenarios: DemoScenario[] = ['frost', 'mild', 'borderline']
