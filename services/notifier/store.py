@@ -23,7 +23,13 @@ class StateStoreError(Exception):
 
 
 def _empty_state() -> dict:
-    return {"alerts": {}, "risk_evaluations": {}, "replies": {}}
+    return {
+        "alerts": {},
+        "risk_evaluations": {},
+        "replies": {},
+        "reminders": {},
+        "notifications": {},
+    }
 
 
 class LocalStateStore:
@@ -133,6 +139,65 @@ class LocalStateStore:
             if field_id in state["replies"]:
                 del state["replies"][field_id]
                 self._write(state)
+
+    # ---- reminders ----
+    def save_reminder(self, record: dict) -> dict:
+        with self._lock:
+            state = self._read()
+            state["reminders"][record["id"]] = record
+            self._write(state)
+            return record
+
+    def get_reminder(self, reminder_id: str) -> dict | None:
+        with self._lock:
+            return self._read()["reminders"].get(reminder_id)
+
+    def list_reminders(self, field_id: str | None = None) -> list[dict]:
+        with self._lock:
+            reminders = list(self._read()["reminders"].values())
+        if field_id is not None:
+            reminders = [r for r in reminders if r.get("field_id") == field_id]
+        return sorted(reminders, key=lambda r: r.get("due_at", ""))
+
+    def delete_reminder(self, reminder_id: str) -> bool:
+        with self._lock:
+            state = self._read()
+            if reminder_id not in state["reminders"]:
+                return False
+            del state["reminders"][reminder_id]
+            self._write(state)
+            return True
+
+    # ---- notifications ----
+    def create_notification(self, record: dict) -> tuple[dict, bool]:
+        with self._lock:
+            state = self._read()
+            existing = state["notifications"].get(record["id"])
+            if existing is not None:
+                return existing, False
+            state["notifications"][record["id"]] = record
+            self._write(state)
+            return record, True
+
+    def get_notification(self, notification_id: str) -> dict | None:
+        with self._lock:
+            return self._read()["notifications"].get(notification_id)
+
+    def update_notification(self, record: dict) -> dict:
+        with self._lock:
+            state = self._read()
+            if record["id"] not in state["notifications"]:
+                raise StateStoreError("notification not found")
+            state["notifications"][record["id"]] = record
+            self._write(state)
+            return record
+
+    def list_notifications(self, field_id: str | None = None) -> list[dict]:
+        with self._lock:
+            items = list(self._read()["notifications"].values())
+        if field_id is not None:
+            items = [n for n in items if n.get("field_id") == field_id]
+        return sorted(items, key=lambda n: n.get("created_at", ""), reverse=True)
 
 
 def _to_dynamo(value):
@@ -327,6 +392,103 @@ class DynamoDBStateStore:
 
     def delete_reply(self, field_id: str) -> None:
         self.table.delete_item(Key=self._reply_key(field_id))
+
+    # ---- reminders ----
+    @staticmethod
+    def _reminder_key(reminder_id: str) -> dict:
+        return {"pk": f"REMINDER#{reminder_id}", "sk": "META"}
+
+    @staticmethod
+    def _notification_key(notification_id: str) -> dict:
+        return {"pk": f"NOTIFICATION#{notification_id}", "sk": "META"}
+
+    def save_reminder(self, record: dict) -> dict:
+        self.table.put_item(
+            Item={
+                **self._reminder_key(record["id"]),
+                "type": "reminder",
+                "data": _to_dynamo(record),
+            }
+        )
+        return record
+
+    def get_reminder(self, reminder_id: str) -> dict | None:
+        item = self.table.get_item(Key=self._reminder_key(reminder_id)).get("Item")
+        if not item:
+            return None
+        return _from_dynamo(item.get("data", {}))
+
+    def list_reminders(self, field_id: str | None = None) -> list[dict]:
+        reminders = self._scan_type("reminder")
+        if field_id is not None:
+            reminders = [r for r in reminders if r.get("field_id") == field_id]
+        return sorted(reminders, key=lambda r: r.get("due_at", ""))
+
+    def delete_reminder(self, reminder_id: str) -> bool:
+        if self.get_reminder(reminder_id) is None:
+            return False
+        self.table.delete_item(Key=self._reminder_key(reminder_id))
+        return True
+
+    # ---- notifications ----
+    def create_notification(self, record: dict) -> tuple[dict, bool]:
+        item = {
+            **self._notification_key(record["id"]),
+            "type": "notification",
+            "data": _to_dynamo(record),
+        }
+        try:
+            self.table.put_item(Item=item, ConditionExpression="attribute_not_exists(pk)")
+        except Exception as exc:
+            if not _is_conditional_failure(exc):
+                raise StateStoreError("could not save notification") from exc
+            existing = self.get_notification(record["id"])
+            if existing is None:
+                raise StateStoreError("duplicate notification could not be read back") from exc
+            return existing, False
+        return record, True
+
+    def get_notification(self, notification_id: str) -> dict | None:
+        item = self.table.get_item(Key=self._notification_key(notification_id)).get("Item")
+        if not item:
+            return None
+        return _from_dynamo(item.get("data", {}))
+
+    def update_notification(self, record: dict) -> dict:
+        self.table.put_item(
+            Item={
+                **self._notification_key(record["id"]),
+                "type": "notification",
+                "data": _to_dynamo(record),
+            }
+        )
+        return record
+
+    def list_notifications(self, field_id: str | None = None) -> list[dict]:
+        items = self._scan_type("notification")
+        if field_id is not None:
+            items = [n for n in items if n.get("field_id") == field_id]
+        return sorted(items, key=lambda n: n.get("created_at", ""), reverse=True)
+
+    def _scan_type(self, item_type: str) -> list[dict]:
+        items: list[dict] = []
+        start_key = None
+        while True:
+            kwargs = {
+                "FilterExpression": "#t = :item_type",
+                "ExpressionAttributeNames": {"#t": "type"},
+                "ExpressionAttributeValues": {":item_type": item_type},
+            }
+            if start_key:
+                kwargs["ExclusiveStartKey"] = start_key
+            page = self.table.scan(**kwargs)
+            for item in page.get("Items", []):
+                if item.get("type") == item_type:
+                    items.append(_from_dynamo(item.get("data", {})))
+            start_key = page.get("LastEvaluatedKey")
+            if not start_key:
+                break
+        return items
 
 
 def get_state_store():

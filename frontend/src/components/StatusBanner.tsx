@@ -1,4 +1,4 @@
-import { Eye, ShieldCheck, TriangleAlert } from 'lucide-react'
+import { CircleAlert, Eye, ShieldCheck, TriangleAlert } from 'lucide-react'
 import { useEffect, useRef, type ReactNode } from 'react'
 import gsap from 'gsap'
 import { useI18n } from '../i18n'
@@ -30,6 +30,13 @@ const tones: Record<
     icon: TriangleAlert,
     label: 'text-danger-700',
     accent: 'from-[#dc2626] to-amber-500',
+  },
+  unknown: {
+    wrapper: 'border-cream-300 bg-gradient-to-br from-cream-100 via-surface to-cream-50',
+    iconBox: 'bg-cream-300 text-charcoal shadow-soft',
+    icon: CircleAlert,
+    label: 'text-charcoal',
+    accent: 'from-cream-300 to-amber-300',
   },
 }
 

@@ -18,16 +18,26 @@ from pathlib import Path
 REQUIRED = ("child_name", "parent_name", "crop", "stage", "lat", "lon")
 OPTIONAL = (
     "name",
+    "location_name",
     "parent_chat_id",
     "child_chat_id",
     "contact_phone",
+    "child_phone",
+    "whatsapp_consent",
     "language",
 )
 EDITABLE = REQUIRED + OPTIONAL
+# Keep in sync with services/risk_engine/data/crop_rules.json and the frontend.
 CROP_STAGES = {
     "mustard": ("seedling", "flowering", "pod_filling"),
     "potato": ("vegetative", "tuber_bulking"),
     "wheat": ("tillering", "flowering", "grain_filling"),
+    "tomato": ("seedling", "flowering", "fruiting"),
+    "peas": ("seedling", "flowering", "pod_filling"),
+    "chickpea": ("seedling", "flowering", "pod_filling"),
+    "barley": ("tillering", "flowering", "grain_filling"),
+    "lentil": ("seedling", "flowering", "pod_filling"),
+    "onion": ("seedling", "vegetative", "bulb_development"),
 }
 _SAFE_ID = re.compile(r"[A-Za-z0-9_-]{1,64}")
 _PHONE = re.compile(r"\+?[0-9][0-9\s-]{5,18}")
@@ -48,18 +58,29 @@ def _clean_optional(data: dict) -> dict:
         if not name or len(name) > 100:
             raise ValidationError("name must be 1..100 characters")
         cleaned["name"] = name
+    if data.get("location_name"):
+        place = str(data["location_name"]).strip()
+        if len(place) > 120:
+            raise ValidationError("location_name must be at most 120 characters")
+        cleaned["location_name"] = place
     for key in ("parent_chat_id", "child_chat_id"):
         if data.get(key):
             value = str(data[key]).strip()
             if len(value) > 64:
                 raise ValidationError(f"{key} must be at most 64 characters")
             cleaned[key] = value
-    if data.get("contact_phone"):
-        phone = str(data["contact_phone"]).strip()
-        digits = re.sub(r"[\s-]", "", phone)
-        if not _PHONE.fullmatch(phone) or not 7 <= len(digits.lstrip("+")) <= 15:
-            raise ValidationError("contact_phone must be 7 to 15 digits, with optional +")
-        cleaned["contact_phone"] = phone
+    for key in ("contact_phone", "child_phone"):
+        if data.get(key):
+            phone = str(data[key]).strip()
+            digits = re.sub(r"[\s-]", "", phone)
+            if not _PHONE.fullmatch(phone) or not 7 <= len(digits.lstrip("+")) <= 15:
+                raise ValidationError(f"{key} must be 7 to 15 digits, with optional +")
+            cleaned[key] = phone
+    if "whatsapp_consent" in data and data["whatsapp_consent"] is not None:
+        consent = data["whatsapp_consent"]
+        if not isinstance(consent, bool):
+            raise ValidationError("whatsapp_consent must be true or false")
+        cleaned["whatsapp_consent"] = consent
     return cleaned
 
 
@@ -111,6 +132,8 @@ def update_field(existing: dict, patch: dict) -> dict:
     for key, value in patch.items():
         if key in OPTIONAL and value in (None, ""):
             merged.pop(key, None)
+        elif key == "whatsapp_consent" and value is False:
+            merged[key] = False
         else:
             merged[key] = value
     return {**validate_field(merged), "field_id": existing["field_id"]}

@@ -12,6 +12,17 @@ Alert workflow routes:
 Legacy delivery routes:
   POST /notify/alert                 body: {"field": {...}, "risk": {...}, "note": ""}
   POST /notify/escalation            body: {"field": {...}, "risk": {...}}
+
+Reminder routes:
+  POST   /reminders                  body: {field_id, interval_hours} create or reschedule
+  GET    /reminders[?field_id=...]   list active reminders
+  DELETE /reminders/{reminder_id}    cancel a reminder
+  POST   /reminders/{id}/complete    advance a reminder after a scheduled recheck
+
+Notification routes:
+  GET  /notifications[?field_id=...] unified in-app history + unread count
+  POST /notifications/test           dev-only test notification (guarded)
+  POST /notifications/{id}/ack       acknowledge an alert or notification
 """
 
 from __future__ import annotations
@@ -70,11 +81,32 @@ def _route(event) -> str:
         return "POST /notify/alert"
     if method == "POST" and path == "/notify/escalation":
         return "POST /notify/escalation"
+    if method == "POST" and path == "/reminders":
+        return "POST /reminders"
+    if method == "GET" and path == "/reminders":
+        return "GET /reminders"
+    if method == "DELETE" and re.fullmatch(r"/reminders/[A-Za-z0-9_-]+", path):
+        return "DELETE /reminders/{reminder_id}"
+    if method == "POST" and re.fullmatch(r"/reminders/[A-Za-z0-9_-]+/complete", path):
+        return "POST /reminders/{reminder_id}/complete"
+    if method == "GET" and path == "/notifications":
+        return "GET /notifications"
+    if method == "POST" and path == "/notifications":
+        return "POST /notifications"
+    if method == "POST" and path == "/notifications/test":
+        return "POST /notifications/test"
+    if method == "POST" and re.fullmatch(r"/notifications/[A-Za-z0-9_-]+/ack", path):
+        return "POST /notifications/{notification_id}/ack"
     return route
 
 
 def _path_id(event) -> str:
     return (event.get("pathParameters") or {}).get("alert_id", "")
+
+
+def _path_param(event, name: str) -> str:
+    params = event.get("pathParameters") or {}
+    return str(params.get(name) or "")
 
 
 def lambda_handler(event, context=None, store=None):
@@ -142,12 +174,90 @@ def lambda_handler(event, context=None, store=None):
             payload = _body(event)
             result = core.send_escalation(payload["field"], payload["risk"])
             return _response(200, result)
+        if route == "POST /reminders":
+            payload = _body(event)
+            record = core.create_reminder(
+                payload.get("field_id"), payload.get("interval_hours"), store=store
+            )
+            return _response(200 if record.get("rescheduled") else 201, record)
+        if route == "GET /reminders":
+            params = event.get("queryStringParameters") or {}
+            reminders = core.list_reminders(params.get("field_id"), store=store)
+            return _response(200, {"reminders": reminders, "count": len(reminders)})
+        if route == "DELETE /reminders/{reminder_id}":
+            reminder_id = _path_param(event, "reminder_id")
+            core.cancel_reminder(reminder_id, store=store)
+            return _response(200, {"cancelled": True, "reminder_id": reminder_id})
+        if route == "POST /reminders/{reminder_id}/complete":
+            payload = _body(event)
+            reminder_id = _path_param(event, "reminder_id")
+            record = core.complete_reminder(
+                reminder_id,
+                checked_at=payload.get("checked_at"),
+                risk_level=payload.get("risk_level"),
+                decision=payload.get("decision"),
+                score=payload.get("score"),
+                check_status=payload.get("check_status", "ok"),
+                store=store,
+            )
+            return _response(200, record)
+        if route == "GET /notifications":
+            params = event.get("queryStringParameters") or {}
+            feed = core.list_notification_feed(params.get("field_id"), store=store)
+            return _response(200, feed)
+        if route == "POST /notifications":
+            payload = _body(event)
+            record = core.create_notification(
+                field_id=payload.get("field_id"),
+                notification_type=payload.get("type", "reminder"),
+                title=payload.get("title", ""),
+                message=payload.get("message", ""),
+                risk_level=payload.get("risk_level"),
+                decision=payload.get("decision"),
+                recommendation=payload.get("recommendation"),
+                alert_id=payload.get("alert_id"),
+                field_name=payload.get("field_name"),
+                notification_id=payload.get("notification_id"),
+                simulated=bool(payload.get("simulated")),
+                store=store,
+            )
+            return _response(200 if record.get("duplicate") else 201, record)
+        if route == "POST /notifications/test":
+            if not core.dev_endpoints_enabled():
+                return _response(403, {"error": "test endpoints are disabled in this environment"})
+            payload = _body(event) if (event.get("body") or "").strip() else {}
+            field_id = payload.get("field_id") or None
+            field_name = payload.get("field_name") or None
+            message = payload.get("message") or (
+                "This is a test in-app notification from Frost Guardian. "
+                "It was stored in the app inbox; no external message was sent."
+            )
+            record = core.create_notification(
+                field_id=field_id,
+                notification_type="test",
+                title="Test notification",
+                message=message,
+                field_name=field_name,
+                store=store,
+            )
+            return _response(201, record)
+        if route == "POST /notifications/{notification_id}/ack":
+            payload = _body(event) if (event.get("body") or "").strip() else {}
+            record = core.acknowledge_feed_item(
+                _path_param(event, "notification_id"),
+                text=payload.get("text", ""),
+                source=payload.get("source", "api"),
+                store=store,
+            )
+            return _response(200, record)
         return _response(404, {"error": f"no route for '{route}'"})
-    except core.AlertNotFound as exc:
+    except (core.AlertNotFound, core.ReminderNotFound, core.NotificationNotFound) as exc:
         return _response(404, {"error": str(exc)})
     except core.AlertRefused as exc:
         return _response(409, {"error": str(exc), "refused": True})
     except core.NotifierError as exc:
         return _response(400, {"error": str(exc)})
+    except TypeError as exc:
+        return _response(400, {"error": f"invalid request body: {exc}"})
     except (KeyError, json.JSONDecodeError, ValueError) as exc:
         return _response(400, {"error": f"invalid request body: {exc}"})

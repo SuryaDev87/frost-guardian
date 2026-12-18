@@ -6,6 +6,7 @@ python -m frost_agent.cli demo --scenario mild # a night with no frost
 python -m frost_agent.cli agent FIELD_ID       # let the Strands agent handle a field
 python -m frost_agent.cli reply FIELD_ID "ok"  # record a parent reply by hand
 python -m frost_agent.cli schedule --once     # nightly loop for every registered field
+python -m frost_agent.cli reminders           # process due field reminders now
 """
 
 from __future__ import annotations
@@ -14,7 +15,8 @@ import argparse
 import json
 import sys
 
-from . import clients, pipeline, scheduler
+from . import clients, pipeline, reminders, scheduler
+from .env import load_env_file
 
 DEMO_FIELD = {
     "child_name": "Aarav",
@@ -69,6 +71,13 @@ def cmd_schedule(args) -> int:
     return 0
 
 
+def cmd_reminders(args) -> int:
+    load_env_file()
+    events = reminders.process_due_reminders(scenario=args.scenario, force=args.force)
+    print(json.dumps({"events": events, "count": len(events)}, indent=2, ensure_ascii=False))
+    return 0
+
+
 def _non_negative_int(value: str) -> int:
     try:
         number = int(value)
@@ -80,6 +89,7 @@ def _non_negative_int(value: str) -> int:
 
 
 def main(argv=None) -> int:
+    load_env_file()
     parser = argparse.ArgumentParser(prog="frost_agent")
     sub = parser.add_subparsers(dest="command", required=True)
 
@@ -109,6 +119,19 @@ def main(argv=None) -> int:
         "--once", action="store_true", help="run evening and recheck now, with no waiting"
     )
     schedule.set_defaults(func=cmd_schedule)
+
+    remind = sub.add_parser("reminders", help="process reminders that are due now")
+    remind.add_argument(
+        "--scenario",
+        choices=["frost", "mild", "borderline"],
+        help="optional demo weather for local testing (default: live forecast)",
+    )
+    remind.add_argument(
+        "--force",
+        action="store_true",
+        help="local testing only: run active reminders even if they are not due yet",
+    )
+    remind.set_defaults(func=cmd_reminders)
 
     args = parser.parse_args(argv)
     return args.func(args)

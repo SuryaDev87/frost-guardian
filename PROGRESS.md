@@ -4,8 +4,85 @@
 status, the verification notes, and the changelog in the same change as the work.
 
 Last updated: 2026-12-18
-Development branch: `ayushmani` (branched from `main`/`surya`)
+Development branch: `surya`
 Architecture: local-first (no AWS account, deployment, or billing required)
+
+## 2026-12-18 reliability, AI fix and reminder milestone
+
+- **AI `/explain` root cause:** the default `FG_MODEL_PROVIDER=ollama` made Strands import
+  `ollama`, which was not installed in the venv (only `strands-agents` and `google-genai` were).
+  The repo-root `.env` was also not loaded by `scripts/local_api.py` or the CLI. Added a
+  standard-library `.env` loader, clear missing-extra errors for Ollama/Bedrock, readable and
+  secret-safe `/explain` errors (missing key, missing package, quota, rejected credentials), and
+  full traceback logging server-side. Verified Strands + Gemini model initialize in the venv;
+  a live `/explain` request without `GEMINI_API_KEY` returned HTTP 503 with a clear message and
+  logged the traceback. The real Gemini test is skipped unless `GEMINI_API_KEY` is set.
+- **Field reminders:** added persistent reminders with intervals 1, 6, 12, 24, 48 and 168 hours.
+  Reminders are field-specific, stored in UTC and independent per field. Endpoints:
+  `POST/GET /reminders`, `DELETE /reminders/{id}`, `POST /reminders/{id}/complete`. Due reminders
+  run inside the existing scheduled handler (and manually) and: fetch a fresh forecast, run the
+  deterministic risk engine, save the evaluation, use the existing alert/family-escalation
+  workflow for `alert` decisions, store an in-app notification with updated risk and recommended
+  action, and advance `due_at`. Missing weather is reported honestly as unavailable, never safe.
+  Unchanged risk does not repeat notifications; level changes or a score worsening of 10+ notify.
+  Deterministic notification ids and duplicate-safe alert creation prevent duplicates.
+- **Notification testing:** added `GET /notifications` (unified in-app history + unread count),
+  `POST /notifications/test` (dev-only, guarded), `POST /notifications/{id}/ack`, and
+  `GET /notifications?field_id=`. Delivery states stay honest: `in_app` is stored/confirmed in the
+  app; outbox is simulated/queued; WhatsApp `sent` is provider acceptance only. WhatsApp code was
+  not replaced or changed to email/SMTP.
+- **Frontend:** field page now shows reminder interval, next scheduled check (local time), last
+  checked risk, last risk evaluation, schedule/change/cancel controls, and field notification
+  history with acknowledgements. Settings has a Notification testing section: test notification,
+  create reminder, run due reminders now (dev), history with type/field/timestamp/status, unread
+  count and acknowledge. Added reminder/notification keys to all 11 languages (English/Hindi
+  translated; other languages use English fallback for new keys).
+- **Docs/contracts:** updated `contracts/openapi.yaml` (reminders, notifications, dev trigger),
+  README (Windows PowerShell steps and honest local-vs-cloud table), this PROGRESS file,
+  `docs/hackathon-demo.md`, `.env.example`, and service READMEs.
+- **Tests:** added backend tests for AI errors/real-provider skip, all 6 reminder intervals, UTC
+  due times, independent fields, persistence, cancellation/rescheduling, due processing, missing
+  weather, escalation, material worsening/dedupe, notifications, acknowledgements, unread count,
+  delivery accuracy, duplicate prevention and dev endpoint guards. Added frontend adapter tests
+  for reminders/notifications; test setup now forces demo mode so a local connected-mode `.env`
+  cannot make component tests flaky.
+
+Validation: backend 169 passed, 1 skipped (real Gemini needs key); `ruff check .` and
+`ruff format --check .` passed. Frontend: 42 Vitest tests passed, lint, typecheck and production
+build passed. Local API smoke with a temporary data folder verified: create field, create/list
+reminder, test notification, notification history/unread count, acknowledgement, `/explain`
+honest 503 with traced log, dev forced reminder run (alert + reminder notification created), and
+persistence of reminders/notifications after stopping and restarting the local API. Automatic
+EventBridge execution, AWS deployment and live WhatsApp/Gemini delivery remain unverified.
+
+## 2026-12-18 completion pass
+
+- Expanded crops to 9 (mustard, potato, wheat, tomato, peas, chickpea, barley, lentil, onion)
+  with stages, provisional flags, reasons and English/Hindi recommendations.
+- Risk engine now returns four-level `risk_level` (low/moderate/high/critical), evaluation
+  context (field id, timestamp, forecast source/period, data quality) and raises
+  `InsufficientData` -> HTTP 422 instead of a safe result.
+- Field registry accepts `location_name`, `child_phone` and boolean `whatsapp_consent`.
+- Forecast adds `fetched_at`, `forecast_period`, `simulated` flag and a 10-minute per-coordinate
+  cache. Live Open-Meteo checks succeeded for Gwalior, Jaipur and Ludhiana coordinates.
+- Notifier adds the official Meta WhatsApp Business Cloud API channel (`whatsapp`), consent
+  enforcement, template support, safe error handling and `sent` status with provider message id.
+  Telegram stays only as a legacy adapter. Delivery state now distinguishes `sent` from
+  `delivered`; live WhatsApp delivery is not verified (no credentials).
+- Added `POST /explain` (local API) backed by the Strands agent. AI explains only; the
+  deterministic engine decides risk. Unavailable model returns 503 and the UI keeps working.
+- Frontend: no false-safe state while loading/error; field switch clears old weather/risk;
+  field edit modal; demo ack/escalation persisted and labelled; WhatsApp consent and child
+  phone fields; Family page syncs contact values on field switch; unread alert badge; AI
+  explanation panel clearly labelled; route refresh config (`_redirects`, `vercel.json`).
+- Docs: README, architecture, setup, `docs/hackathon-demo.md` verification table + 3-minute
+  demo script, crop-rules-sources provisional table.
+
+Validation on 2026-12-18: 129 pytest passed; `ruff check .` and `ruff format --check .` passed;
+`cfn-lint infra/template.yaml` passed; frontend `npm run lint`, `typecheck`, `build` passed and
+39 Vitest tests passed. Local multi-field smoke flow (3 fields, independent risk, scheduled
+alerts, ack, escalation, persistence) passed. SAM/LocalStack/WhatsApp live delivery/Gemini live
+were not re-run in this pass.
 
 ## Done
 
@@ -145,6 +222,14 @@ Latest validation on `ayushmani`:
 - [ ] Update the roadmap in `README.md` to match this file if further work changes status.
 
 ## Changelog
+
+- 2026-12-18: Reliability milestone on `surya`: fixed `.env` loading and AI provider dependency
+  errors, added persistent field reminders (6 intervals) processed by the existing scheduled
+  handler with an honest missing-weather path and alert escalation reuse, added guarded test
+  notification endpoints and unified in-app history/ack/unread count, added frontend reminder
+  and notification testing UI, updated OpenAPI and docs. Verified with 169 backend tests (1
+  skipped real-Gemini), 42 frontend tests, lint/typecheck/build, and local API smoke including
+  restart persistence.
 
 - 2026-12-17: Initial `PROGRESS.md`. Created on branch `surya`.
 - 2026-12-17: Added Google Gemini provider, tests, and docs.

@@ -8,13 +8,28 @@
 | `agent.py`, `tools.py`, `prompts.py` | The same steps as a Strands Agents agent with tools and judgement |
 | `clients.py` | The only place that talks to other services (in-process locally, HTTP via `FG_MODE=cloud`) |
 | `scheduler.py` | Local nightly loop: evening check, then recheck of `recheck` fields |
-| `scheduled_handler.py` | Lambda handler for EventBridge/local SAM scheduled checks and escalation processing |
-| `cli.py` | `demo`, `agent`, `reply`, `schedule` commands |
+| `reminders.py` | Processes due field reminders: fresh forecast, deterministic risk, alerts, in-app notification, next due time |
+| `scheduled_handler.py` | Lambda handler for EventBridge/local SAM scheduled checks, escalation processing and due reminders |
+| `explain.py` | `POST /explain` AI explanation endpoint backed by the Strands agent |
+| `env.py` | Minimal `.env` loader for the local API and CLI |
+| `cli.py` | `demo`, `agent`, `reply`, `schedule`, `reminders` commands |
 
 Run the demo (no AI model, no account): `python -m frost_agent.cli demo`
 
 Run the local scheduler:
 `python -m frost_agent.cli schedule [--evening 17:00] [--recheck 22:00] [--scenario frost|mild|borderline] [--wait-minutes 45] [--once]`
+
+Process field reminders due now:
+`python -m frost_agent.cli reminders [--scenario frost|mild|borderline]`
+For local testing without waiting for the interval, add `--force` to run all active reminders
+immediately. This is a development option; the normal scheduler only runs reminders whose UTC
+`due_at` is at or before now.
+
+Reminder behaviour: reminders are field-specific and persistent. When due, the scheduler fetches
+a fresh forecast, runs the deterministic risk engine, saves the evaluation, uses the existing
+alert workflow for `alert` decisions, stores an in-app notification when the result is new or
+materially worse, and advances `due_at` by the chosen interval. Missing weather is reported as
+unavailable (never safe). Duplicate scheduler runs do not create duplicate notifications.
 
 Run one scheduled monitoring pass locally with SAM:
 `sam local invoke ScheduledCheckFunction -t infra/template.yaml --env-vars infra/env.local.json --event infra/events/evening.json`
@@ -55,3 +70,11 @@ limits and billing policies.
 Provider selection uses `FG_MODEL_PROVIDER` (`ollama`, `bedrock` or `gemini`) and `FG_MODEL_ID`.
 If `FG_MODEL_PROVIDER=gemini` and `GEMINI_API_KEY` is missing, the agent stops with a clear error
 and does not fall back to another provider.
+
+Root cause of the earlier `ModuleNotFoundError`: the default `FG_MODEL_PROVIDER` is `ollama`,
+and `strands.models.ollama` imports the optional `ollama` package, which was not installed in the
+venv (`pip list` had `strands-agents` and `google-genai` only). Also, the repo-root `.env` was
+not loaded by `scripts/local_api.py` or the CLI. The local API and CLI now load `.env`, provider
+import errors explain the missing extra, and `POST /explain` returns a readable, secret-safe
+message while logging the full traceback. Missing Gemini credentials return HTTP 503 with a
+clear `GEMINI_API_KEY` message; deterministic risk stays available.

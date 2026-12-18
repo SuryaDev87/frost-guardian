@@ -85,15 +85,33 @@ def get_forecast(lat: float, lon: float, scenario: str | None = None) -> dict:
     return core.demo_forecast(scenario, lat, lon) if scenario else core.fetch_forecast(lat, lon)
 
 
-def evaluate_risk(forecast: dict, crop: str, stage: str, is_recheck: bool = False) -> dict:
+def evaluate_risk(
+    forecast: dict, crop: str, stage: str, is_recheck: bool = False, field_id: str | None = None
+) -> dict:
     """Returns {"risk": {...}, "decision": "alert" | "recheck" | "ignore"}."""
     if mode() == "cloud":
-        body = {"forecast": forecast, "crop": crop, "stage": stage, "is_recheck": is_recheck}
+        body = {
+            "forecast": forecast,
+            "crop": crop,
+            "stage": stage,
+            "is_recheck": is_recheck,
+        }
+        if field_id:
+            body["field_id"] = field_id
         return _http("POST", "/risk/evaluate", body=body)
     from risk_engine import core
 
-    risk = core.evaluate_frost_risk(forecast, crop, stage)
-    return {"risk": risk, "decision": core.decide(risk, is_recheck)}
+    risk = core.evaluate_frost_risk(forecast, crop, stage, field_id=field_id)
+    decision = core.decide(risk, is_recheck)
+    return {
+        "risk": risk,
+        "decision": decision,
+        "risk_level": "warning"
+        if risk["score"] >= 70
+        else "watch"
+        if risk["score"] >= 40
+        else "safe",
+    }
 
 
 def create_alert(
@@ -221,3 +239,144 @@ def clear_reply(field_id: str) -> None:
 
         core.clear_reply(field_id)
     # Cloud mode keeps acknowledgement history on alert records; a new cycle has a new alert.
+
+
+def create_reminder(field_id: str, interval_hours: int) -> dict:
+    if mode() == "cloud":
+        return _http(
+            "POST", "/reminders", body={"field_id": field_id, "interval_hours": interval_hours}
+        )
+    from notifier import core
+
+    return core.create_reminder(field_id, interval_hours)
+
+
+def list_reminders(field_id: str | None = None) -> list[dict]:
+    if mode() == "cloud":
+        params = {"field_id": field_id} if field_id else None
+        return _http("GET", "/reminders", params=params).get("reminders", [])
+    from notifier import core
+
+    return core.list_reminders(field_id)
+
+
+def cancel_reminder(reminder_id: str) -> dict:
+    if mode() == "cloud":
+        return _http("DELETE", f"/reminders/{reminder_id}")
+    from notifier import core
+
+    core.cancel_reminder(reminder_id)
+    return {"cancelled": True, "reminder_id": reminder_id}
+
+
+def complete_reminder(
+    reminder_id: str,
+    checked_at: str,
+    risk_level: str | None,
+    decision: str | None,
+    score: float | None,
+    check_status: str = "ok",
+) -> dict:
+    body = {
+        "checked_at": checked_at,
+        "risk_level": risk_level,
+        "decision": decision,
+        "score": score,
+        "check_status": check_status,
+    }
+    if mode() == "cloud":
+        return _http("POST", f"/reminders/{reminder_id}/complete", body=body)
+    from notifier import core
+
+    return core.complete_reminder(
+        reminder_id,
+        checked_at=checked_at,
+        risk_level=risk_level,
+        decision=decision,
+        score=score,
+        check_status=check_status,
+    )
+
+
+def create_notification(
+    field_id: str | None = None,
+    notification_type: str = "reminder",
+    title: str = "",
+    message: str = "",
+    risk_level: str | None = None,
+    decision: str | None = None,
+    recommendation: str | None = None,
+    alert_id: str | None = None,
+    field_name: str | None = None,
+    notification_id: str | None = None,
+) -> dict:
+    body = {
+        "field_id": field_id,
+        "type": notification_type,
+        "title": title,
+        "message": message,
+        "risk_level": risk_level,
+        "decision": decision,
+        "recommendation": recommendation,
+        "alert_id": alert_id,
+        "field_name": field_name,
+        "notification_id": notification_id,
+    }
+    if mode() == "cloud":
+        return _http("POST", "/notifications", body=body)
+    from notifier import core
+
+    return core.create_notification(
+        field_id=field_id,
+        notification_type=notification_type,
+        title=title,
+        message=message,
+        risk_level=risk_level,
+        decision=decision,
+        recommendation=recommendation,
+        alert_id=alert_id,
+        field_name=field_name,
+        notification_id=notification_id,
+    )
+
+
+def list_notifications(field_id: str | None = None) -> dict:
+    if mode() == "cloud":
+        params = {"field_id": field_id} if field_id else None
+        return _http("GET", "/notifications", params=params)
+    from notifier import core
+
+    return core.list_notification_feed(field_id)
+
+
+def create_test_notification(
+    field_id: str | None = None, field_name: str | None = None, message: str = ""
+) -> dict:
+    if mode() == "cloud":
+        body = {"field_id": field_id, "field_name": field_name, "message": message}
+        return _http("POST", "/notifications/test", body=body)
+    from notifier import core
+
+    return core.create_notification(
+        field_id=field_id,
+        notification_type="test",
+        title="Test notification",
+        message=message
+        or (
+            "This is a test in-app notification from Frost Guardian. "
+            "It was stored in the app inbox; no external message was sent."
+        ),
+        field_name=field_name,
+    )
+
+
+def acknowledge_notification(notification_id: str, text: str = "", source: str = "api") -> dict:
+    if mode() == "cloud":
+        return _http(
+            "POST",
+            f"/notifications/{notification_id}/ack",
+            body={"text": text, "source": source},
+        )
+    from notifier import core
+
+    return core.acknowledge_feed_item(notification_id, text=text, source=source)

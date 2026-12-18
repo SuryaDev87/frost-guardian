@@ -159,3 +159,199 @@ describe('http adapter', () => {
     )
   })
 })
+
+describe('connected mode new endpoints', () => {
+  it('maps WhatsApp sent status and channel honestly', async () => {
+    vi.stubEnv('VITE_FG_API_BASE_URL', 'https://api.example.test')
+    mockFetch(200, {
+      alerts: [
+        {
+          id: 'al_wa',
+          field_id: 'abc',
+          decision: 'alert',
+          created_at: '2026-12-18T12:00:00+00:00',
+          channel: 'whatsapp',
+          delivery_status: 'sent',
+          acknowledgement_status: 'pending',
+          escalation_status: 'pending',
+          simulated: false,
+        },
+      ],
+    })
+    const feed = await apiAdapter.listAlerts([])
+    expect(feed.alerts[0].delivery).toBe('sent')
+    expect(feed.alerts[0].channel).toBe('WhatsApp')
+    expect(feed.alerts[0].simulated).toBe(false)
+  })
+
+  it('posts escalation requests to the alert API', async () => {
+    vi.stubEnv('VITE_FG_API_BASE_URL', 'https://api.example.test')
+    const fetchMock = mockFetch(200, { escalated: true })
+    await apiAdapter.escalateAlert('al_123')
+    expect(fetchMock).toHaveBeenCalledWith(
+      'https://api.example.test/alerts/al_123/escalate',
+      expect.objectContaining({ method: 'POST' }),
+    )
+  })
+
+  it('sends field metadata and WhatsApp consent on create', async () => {
+    vi.stubEnv('VITE_FG_API_BASE_URL', 'https://api.example.test')
+    const fetchMock = mockFetch(201, {
+      field_id: 'f1',
+      name: 'Tomato plot',
+      child_name: 'Aarav',
+      parent_name: 'Papa',
+      crop: 'tomato',
+      stage: 'fruiting',
+      lat: 26.2,
+      lon: 78.1,
+      location_name: 'Gwalior, Madhya Pradesh',
+      child_phone: '+91 90000 00001',
+      whatsapp_consent: true,
+    })
+    const field = await apiAdapter.createField({
+      name: 'Tomato plot',
+      parent_name: 'Papa',
+      child_name: 'Aarav',
+      crop: 'tomato',
+      stage: 'fruiting',
+      lat: 26.2,
+      lon: 78.1,
+      location_name: 'Gwalior, Madhya Pradesh',
+      child_phone: '+91 90000 00001',
+      whatsapp_consent: true,
+    })
+    const body = JSON.parse((fetchMock.mock.calls[0][1] as { body: string }).body)
+    expect(body.location_name).toBe('Gwalior, Madhya Pradesh')
+    expect(body.child_phone).toBe('+91 90000 00001')
+    expect(body.whatsapp_consent).toBe(true)
+    expect(field.location_name).toBe('Gwalior, Madhya Pradesh')
+  })
+
+  it('creates, lists and cancels reminders through the API', async () => {
+    vi.stubEnv('VITE_FG_API_BASE_URL', 'https://api.example.test')
+    const reminder = {
+      id: 'rm_abc',
+      field_id: 'abc',
+      interval_hours: 6,
+      due_at: '2026-12-18T18:00:00+00:00',
+      created_at: '2026-12-18T12:00:00+00:00',
+      updated_at: '2026-12-18T12:00:00+00:00',
+    }
+    let fetchMock = mockFetch(201, reminder)
+    const created = await apiAdapter.createReminder('abc', 6)
+    expect(created.id).toBe('rm_abc')
+    expect(fetchMock).toHaveBeenCalledWith(
+      'https://api.example.test/reminders',
+      expect.objectContaining({
+        method: 'POST',
+        body: JSON.stringify({ field_id: 'abc', interval_hours: 6 }),
+      }),
+    )
+    mockFetch(200, { reminders: [reminder], count: 1 })
+    const list = await apiAdapter.listReminders('abc')
+    expect(list).toHaveLength(1)
+    expect(list[0].due_at).toBe(reminder.due_at)
+    fetchMock = mockFetch(200, { cancelled: true })
+    await apiAdapter.cancelReminder('rm_abc')
+    expect(fetchMock).toHaveBeenCalledWith(
+      'https://api.example.test/reminders/rm_abc',
+      expect.objectContaining({ method: 'DELETE' }),
+    )
+  })
+
+  it('loads notification history, sends test notifications and acknowledges', async () => {
+    vi.stubEnv('VITE_FG_API_BASE_URL', 'https://api.example.test')
+    mockFetch(200, {
+      notifications: [
+        {
+          id: 'nt_1',
+          field_id: 'abc',
+          field_name: 'Tomato plot',
+          type: 'reminder',
+          title: 'Risk update',
+          message: 'Scheduled check complete',
+          created_at: '2026-12-18T12:00:00+00:00',
+          acknowledgement_status: 'pending',
+          delivery_status: 'in_app',
+          simulated: false,
+          source: 'notification',
+        },
+        {
+          id: 'al_1',
+          field_id: 'abc',
+          type: 'frost_alert',
+          title: 'Frost warning',
+          message: 'Alert text',
+          created_at: '2026-12-18T11:00:00+00:00',
+          acknowledgement_status: 'acknowledged',
+          channel: 'outbox',
+          delivery_status: 'queued',
+          simulated: true,
+          source: 'alert',
+        },
+      ],
+      count: 2,
+      unread_count: 1,
+    })
+    const feed = await apiAdapter.listNotifications('abc')
+    expect(feed.unreadCount).toBe(1)
+    expect(feed.notifications[0].delivery).toBe('in_app')
+    expect(feed.notifications[0].acknowledgement).toBe('awaiting')
+    expect(feed.notifications[1].delivery).toBe('queued')
+    expect(feed.notifications[1].simulated).toBe(true)
+    expect(feed.notifications[1].acknowledgement).toBe('confirmed')
+
+    const fetchMock = mockFetch(201, {
+      id: 'nt_2',
+      type: 'test',
+      title: 'Test notification',
+      message: 'Stored test',
+      created_at: '2026-12-18T13:00:00+00:00',
+      acknowledgement_status: 'pending',
+      delivery_status: 'in_app',
+    })
+    const testNote = await apiAdapter.sendTestNotification('abc', 'Tomato plot')
+    expect(testNote.type).toBe('test')
+    expect(fetchMock).toHaveBeenCalledWith(
+      'https://api.example.test/notifications/test',
+      expect.objectContaining({ method: 'POST' }),
+    )
+
+    const ackFetch = mockFetch(200, { id: 'nt_1', acknowledgement_status: 'acknowledged' })
+    await apiAdapter.acknowledgeNotification('nt_1')
+    expect(ackFetch).toHaveBeenCalledWith(
+      'https://api.example.test/notifications/nt_1/ack',
+      expect.objectContaining({ method: 'POST' }),
+    )
+  })
+
+  it('triggers due reminders through the dev endpoint', async () => {
+    vi.stubEnv('VITE_FG_API_BASE_URL', 'https://api.example.test')
+    const fetchMock = mockFetch(200, { events: [{ field_id: 'abc' }], count: 1 })
+    const result = await apiAdapter.runDueReminders()
+    expect(result.count).toBe(1)
+    expect(fetchMock).toHaveBeenCalledWith(
+      'https://api.example.test/scheduled/reminders',
+      expect.objectContaining({ method: 'POST' }),
+    )
+  })
+
+  it('validates and calls POST /explain', async () => {
+    vi.stubEnv('VITE_FG_API_BASE_URL', 'https://api.example.test')
+    const fetchMock = mockFetch(200, {
+      field_id: 'abc',
+      language: 'hi',
+      ai_generated: true,
+      model_provider: 'gemini',
+      explanation: 'सरल व्याख्या',
+      source: 'Strands agent explanation',
+    })
+    const result = await apiAdapter.explainRisk('abc', 'hi', 'क्या करूँ?')
+    expect(result.ai_generated).toBe(true)
+    expect(fetchMock).toHaveBeenCalledWith(
+      'https://api.example.test/explain',
+      expect.objectContaining({ method: 'POST' }),
+    )
+  })
+})

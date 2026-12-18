@@ -1,5 +1,5 @@
-import { Bell, Check, CircleAlert, Clock, Info } from 'lucide-react'
-import { useState } from 'react'
+import { Bell, Check, CircleAlert, Clock, Info, Users } from 'lucide-react'
+import { useEffect, useState } from 'react'
 import { useI18n } from '../i18n'
 import { useAppData } from '../state/AppDataContext'
 import { Badge, Button, Card, EmptyState, LoadingBlock, PageHeader } from '../components/ui'
@@ -27,9 +27,15 @@ const stepKeys = [
 
 export function AlertsPage() {
   const { t, language } = useI18n()
-  const { alerts, loadingFields, isDemo, refresh } = useAppData()
+  const { alerts, loadingFields, isDemo, refresh, markAlertsRead } = useAppData()
   const [acking, setAcking] = useState<string | null>(null)
+  const [escalating, setEscalating] = useState<string | null>(null)
   const [ackError, setAckError] = useState<string | null>(null)
+
+  // Opening the alert screen marks the loaded alerts as read for the nav badge.
+  useEffect(() => {
+    markAlertsRead(alerts.alerts.map((alert) => alert.id))
+  }, [alerts, markAlertsRead])
 
   async function acknowledge(alertId: string) {
     setAcking(alertId)
@@ -41,6 +47,19 @@ export function AlertsPage() {
       setAckError(err instanceof Error ? err.message : t('common.errorBody'))
     } finally {
       setAcking(null)
+    }
+  }
+
+  async function escalate(alertId: string) {
+    setEscalating(alertId)
+    setAckError(null)
+    try {
+      await dataAdapter.escalateAlert(alertId)
+      refresh()
+    } catch (err) {
+      setAckError(err instanceof Error ? err.message : t('common.errorBody'))
+    } finally {
+      setEscalating(null)
     }
   }
 
@@ -175,8 +194,8 @@ export function AlertsPage() {
                       <dd className="mt-0.5 font-semibold">{t(escalationKey(alert.escalation))}</dd>
                     </div>
                   </dl>
-                  {!isDemo && alert.acknowledgement === 'awaiting' ? (
-                    <div className="mt-4">
+                  {alert.acknowledgement === 'awaiting' ? (
+                    <div className="mt-4 flex flex-wrap gap-2">
                       <Button
                         variant="secondary"
                         disabled={acking === alert.id}
@@ -185,6 +204,18 @@ export function AlertsPage() {
                         <Check size={16} aria-hidden="true" />
                         {acking === alert.id ? t('alerts.acknowledging') : t('alerts.ackButton')}
                       </Button>
+                      {alert.escalation === 'waiting_period' || alert.escalation === 'needed' ? (
+                        <Button
+                          variant="primary"
+                          disabled={escalating === alert.id}
+                          onClick={() => escalate(alert.id)}
+                        >
+                          <Users size={16} aria-hidden="true" />
+                          {escalating === alert.id
+                            ? t('alerts.escalating')
+                            : t('alerts.escalateButton')}
+                        </Button>
+                      ) : null}
                     </div>
                   ) : null}
                 </Card>

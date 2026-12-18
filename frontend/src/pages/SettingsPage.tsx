@@ -1,5 +1,17 @@
-import { Languages, Moon, RotateCcw, Save, ShieldCheck, Snowflake, Sun } from 'lucide-react'
-import { useState, type FormEvent } from 'react'
+import {
+  Bell,
+  Check,
+  Languages,
+  Moon,
+  Play,
+  RotateCcw,
+  Save,
+  Send,
+  ShieldCheck,
+  Snowflake,
+  Sun,
+} from 'lucide-react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { LANGUAGE_OPTIONS, useI18n } from '../i18n'
 import { useAppData } from '../state/AppDataContext'
 import { useTheme } from '../state/ThemeContext'
@@ -18,17 +30,144 @@ import {
   writeProfile,
   type NotificationPrefs,
 } from '../lib/prefs'
-import type { DemoScenario } from '../services/types'
+import {
+  REMINDER_INTERVAL_HOURS,
+  type DemoScenario,
+  type NotificationFeed,
+} from '../services/types'
+import { dataAdapter } from '../services/adapter'
+import { formatDateTime } from '../lib/format'
+import { deliveryKey } from '../lib/labels'
+
+function settingsIntervalKey(hours: number) {
+  if (hours === 1) return 'reminders.interval.1h' as const
+  if (hours === 6) return 'reminders.interval.6h' as const
+  if (hours === 12) return 'reminders.interval.12h' as const
+  if (hours === 24) return 'reminders.interval.24h' as const
+  if (hours === 48) return 'reminders.interval.48h' as const
+  return 'reminders.interval.week' as const
+}
+
+function settingsTypeKey(type: string) {
+  if (type === 'frost_alert') return 'notifications.type.frost_alert' as const
+  if (type === 'reminder') return 'notifications.type.reminder' as const
+  if (type === 'test') return 'notifications.type.test' as const
+  return null
+}
 
 export function SettingsPage() {
   const { t, language, setLanguage } = useI18n()
-  const { isDemo, demoScenario, setDemoScenario, resetDemoFields } = useAppData()
+  const { isDemo, demoScenario, setDemoScenario, resetDemoFields, fields, refresh } =
+    useAppData()
   const { theme, setTheme, snowfallEnabled, setSnowfallEnabled } = useTheme()
   const [name, setName] = useState(() => readProfile().name)
   const [profileSaved, setProfileSaved] = useState(false)
   const [prefs, setPrefs] = useState<NotificationPrefs>(readPrefs)
   const [prefsSaved, setPrefsSaved] = useState(false)
   const [resetDone, setResetDone] = useState(false)
+  const [testFieldId, setTestFieldId] = useState(() => fields[0]?.field_id ?? '')
+  const selectedTestFieldId = fields.some((field) => field.field_id === testFieldId)
+    ? testFieldId
+    : (fields[0]?.field_id ?? '')
+  const [testInterval, setTestInterval] = useState('24')
+  const [notificationFeed, setNotificationFeed] = useState<NotificationFeed>({
+    available: false,
+    notifications: [],
+    count: 0,
+    unreadCount: 0,
+  })
+  const [notificationError, setNotificationError] = useState<string | null>(null)
+  const [notificationStatus, setNotificationStatus] = useState<string | null>(null)
+  const [notificationAction, setNotificationAction] = useState<string | null>(null)
+  const [feedRevision, setFeedRevision] = useState(0)
+
+  useEffect(() => {
+    let cancelled = false
+    dataAdapter
+      .listNotifications()
+      .then((feed) => {
+        if (!cancelled) {
+          setNotificationFeed(feed)
+          setNotificationError(null)
+        }
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) {
+          setNotificationFeed({ available: false, notifications: [], count: 0, unreadCount: 0 })
+          setNotificationError(err instanceof Error ? err.message : t('common.errorBody'))
+        }
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [feedRevision, t])
+
+  async function sendTestNotification() {
+    setNotificationAction('test')
+    setNotificationError(null)
+    setNotificationStatus(null)
+    try {
+      const field = fields.find((item) => item.field_id === selectedTestFieldId)
+      await dataAdapter.sendTestNotification(field?.field_id, field?.name)
+      setNotificationStatus(t('notifications.testSent'))
+      setFeedRevision((value) => value + 1)
+      refresh()
+    } catch (err) {
+      setNotificationError(err instanceof Error ? err.message : t('notifications.error'))
+    } finally {
+      setNotificationAction(null)
+    }
+  }
+
+  async function createReminderForField() {
+    if (!selectedTestFieldId) return
+    setNotificationAction('reminder')
+    setNotificationError(null)
+    setNotificationStatus(null)
+    try {
+      await dataAdapter.createReminder(selectedTestFieldId, Number(testInterval))
+      setNotificationStatus(t('reminders.saved'))
+    } catch (err) {
+      setNotificationError(err instanceof Error ? err.message : t('reminders.error'))
+    } finally {
+      setNotificationAction(null)
+    }
+  }
+
+  async function runDueRemindersNow() {
+    setNotificationAction('run')
+    setNotificationError(null)
+    setNotificationStatus(null)
+    try {
+      const result = await dataAdapter.runDueReminders()
+      setNotificationStatus(
+        t('notifications.runDueResult', { count: String(result.count ?? result.events.length) }),
+      )
+      setFeedRevision((value) => value + 1)
+      refresh()
+    } catch (err) {
+      const message = err instanceof Error ? err.message : t('notifications.error')
+      setNotificationError(
+        /disabled/i.test(message) ? t('notifications.runDueDisabled') : message,
+      )
+    } finally {
+      setNotificationAction(null)
+    }
+  }
+
+  async function acknowledgeNotification(notificationId: string) {
+    setNotificationAction(notificationId)
+    setNotificationError(null)
+    try {
+      await dataAdapter.acknowledgeNotification(notificationId)
+      setFeedRevision((value) => value + 1)
+      refresh()
+    } catch (err) {
+      setNotificationError(err instanceof Error ? err.message : t('notifications.ackError'))
+    } finally {
+      setNotificationAction(null)
+    }
+  }
 
   function saveProfile(event: FormEvent) {
     event.preventDefault()
@@ -215,6 +354,166 @@ export function SettingsPage() {
               </span>
             ) : null}
           </div>
+        </Card>
+
+        <Card snowCap="short-2" className="p-5 lg:col-span-2">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h2 className="flex items-center gap-2 text-lg font-bold">
+                <Bell size={19} className="text-amber-600" aria-hidden="true" />
+                {t('notifications.testTitle')}
+              </h2>
+              <p className="mt-0.5 text-sm text-muted">{t('notifications.testSub')}</p>
+            </div>
+            {notificationFeed.unreadCount > 0 ? (
+              <Badge tone="amber">
+                {t('notifications.unread', { count: String(notificationFeed.unreadCount) })}
+              </Badge>
+            ) : null}
+          </div>
+
+          {fields.length === 0 ? (
+            <p className="mt-3 text-sm text-muted">{t('notifications.noFields')}</p>
+          ) : (
+            <div className="mt-4 grid gap-3 md:grid-cols-2">
+              <div>
+                <label className="fg-label" htmlFor="notification-field">
+                  {t('notifications.createReminder')}
+                </label>
+                <SelectMenu
+                  id="notification-field"
+                  value={selectedTestFieldId}
+                  ariaLabel={t('notifications.field')}
+                  onChange={setTestFieldId}
+                  options={fields.map((field) => ({
+                    value: field.field_id,
+                    label: field.name,
+                  }))}
+                />
+              </div>
+              <div>
+                <label className="fg-label" htmlFor="notification-interval">
+                  {t('reminders.interval')}
+                </label>
+                <SelectMenu
+                  id="notification-interval"
+                  value={testInterval}
+                  ariaLabel={t('reminders.interval')}
+                  onChange={setTestInterval}
+                  options={REMINDER_INTERVAL_HOURS.map((hours) => ({
+                    value: String(hours),
+                    label: t(settingsIntervalKey(hours)),
+                  }))}
+                />
+              </div>
+            </div>
+          )}
+
+          <div className="mt-4 flex flex-wrap gap-2">
+            <Button
+              variant="secondary"
+              disabled={notificationAction !== null}
+              onClick={sendTestNotification}
+            >
+              <Send size={15} aria-hidden="true" />
+              {notificationAction === 'test'
+                ? t('notifications.sendingTest')
+                : t('notifications.sendTest')}
+            </Button>
+            <Button
+              variant="secondary"
+              disabled={notificationAction !== null || !selectedTestFieldId}
+              onClick={createReminderForField}
+            >
+              <Bell size={15} aria-hidden="true" />
+              {notificationAction === 'reminder'
+                ? t('reminders.saving')
+                : t('notifications.createReminder')}
+            </Button>
+            <Button
+              disabled={notificationAction !== null}
+              onClick={runDueRemindersNow}
+            >
+              <Play size={15} aria-hidden="true" />
+              {notificationAction === 'run'
+                ? t('notifications.runningDue')
+                : t('notifications.runDue')}
+            </Button>
+          </div>
+
+          {notificationStatus ? (
+            <p role="status" className="mt-3 text-sm font-semibold text-forest-700">
+              {notificationStatus}
+            </p>
+          ) : null}
+          {notificationError ? (
+            <p
+              role="alert"
+              className="mt-3 rounded-2xl border border-danger-100 bg-danger-50 p-3.5 text-sm font-semibold text-danger-700"
+            >
+              {notificationError}
+            </p>
+          ) : null}
+
+          <h3 className="mt-5 text-sm font-bold">{t('notifications.title')}</h3>
+          {notificationFeed.notifications.length === 0 ? (
+            <p className="mt-2 text-sm text-muted">{t('notifications.empty')}</p>
+          ) : (
+            <ul className="mt-2 space-y-2">
+              {notificationFeed.notifications.map((note) => {
+                const fieldName =
+                  note.field_name ??
+                  fields.find((field) => field.field_id === note.field_id)?.name ??
+                  note.field_id ??
+                  '—'
+                return (
+                  <li
+                    key={note.id}
+                    className="rounded-2xl border border-cream-300 bg-cream-50 p-3.5 text-sm"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Badge tone={note.acknowledgement === 'awaiting' ? 'amber' : 'green'}>
+                          {settingsTypeKey(note.type) ? t(settingsTypeKey(note.type)!) : note.type}
+                        </Badge>
+                        <span className="font-semibold">{fieldName}</span>
+                        <span className="text-xs text-muted">
+                          {formatDateTime(note.created_at, language)}
+                        </span>
+                      </div>
+                      <Badge tone={note.acknowledgement === 'awaiting' ? 'amber' : 'green'}>
+                        {note.acknowledgement === 'awaiting'
+                          ? t('notifications.pending')
+                          : t('notifications.acknowledged')}
+                      </Badge>
+                    </div>
+                    <p className="mt-1.5 font-semibold">{note.title}</p>
+                    <p className="mt-0.5 whitespace-pre-line text-muted">{note.message}</p>
+                    <p className="mt-1 text-xs text-muted">
+                      {note.delivery === 'in_app'
+                        ? t('notifications.delivery.in_app')
+                        : note.delivery === 'simulated_outbox'
+                          ? t('notifications.delivery.simulated_outbox')
+                          : t(deliveryKey(note.delivery))}
+                    </p>
+                    {note.acknowledgement === 'awaiting' ? (
+                      <div className="mt-2">
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          disabled={notificationAction === note.id}
+                          onClick={() => acknowledgeNotification(note.id)}
+                        >
+                          <Check size={14} aria-hidden="true" />
+                          {t('notifications.ack')}
+                        </Button>
+                      </div>
+                    ) : null}
+                  </li>
+                )
+              })}
+            </ul>
+          )}
         </Card>
 
         {isDemo ? (

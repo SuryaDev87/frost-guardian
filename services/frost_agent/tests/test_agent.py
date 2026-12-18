@@ -84,6 +84,15 @@ def test_gemini_provider_requires_gemini_extra(monkeypatch):
         agent.build_model()
 
 
+def test_ollama_missing_extra_gives_clear_install_hint(monkeypatch):
+    from frost_agent import agent
+
+    monkeypatch.setenv("FG_MODEL_PROVIDER", "ollama")
+    monkeypatch.setitem(sys.modules, "strands.models.ollama", None)
+    with pytest.raises(RuntimeError, match=r"\.\[ollama\]"):
+        agent.build_model()
+
+
 def test_unsupported_provider_lists_supported_ones(monkeypatch):
     from frost_agent import agent
 

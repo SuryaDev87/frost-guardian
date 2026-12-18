@@ -127,6 +127,17 @@ export function ForecastPage() {
                   ? t('forecast.sourceDetail.demo')
                   : t('forecast.sourceDetail.api')}
               </p>
+              {forecast.fetched_at ? (
+                <p className="mt-1 text-xs text-muted">
+                  {t('forecast.fetchedAt')}: {formatDateTime(forecast.fetched_at, language)}
+                </p>
+              ) : null}
+              {forecast.forecast_period ? (
+                <p className="mt-1 text-[11px] text-muted">
+                  {formatDateTime(forecast.forecast_period.start, language)} –{' '}
+                  {formatDateTime(forecast.forecast_period.end, language)}
+                </p>
+              ) : null}
             </Card>
           </div>
 
@@ -157,6 +168,28 @@ export function ForecastPage() {
                 </li>
               ))}
             </ul>
+            {evaluation.risk.recommendations?.length ? (
+              <div className="mt-4 border-t border-cream-300/80 pt-4">
+                <p className="text-xs font-bold uppercase tracking-wide text-muted">
+                  {t('dashboard.cropAdvice')}
+                  {evaluation.risk.provisional_threshold ? ` · ${t('common.provisional')}` : ''}
+                </p>
+                <ul className="mt-2 space-y-1.5">
+                  {(language === 'hi' && evaluation.risk.recommendations_hi?.length
+                    ? evaluation.risk.recommendations_hi
+                    : evaluation.risk.recommendations
+                  ).map((item) => (
+                    <li key={item} className="flex items-start gap-2 text-sm">
+                      <span
+                        className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-amber-500"
+                        aria-hidden="true"
+                      />
+                      <span>{item}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
             <p className="mt-4 text-xs text-muted">{t('landing.disclaimer')}</p>
           </Card>
         </div>

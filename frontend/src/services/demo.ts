@@ -1,4 +1,5 @@
 import type {
+  AiExplanation,
   AlertFeed,
   DataAdapter,
   Decision,
@@ -8,22 +9,67 @@ import type {
   FieldInput,
   Forecast,
   ForecastHour,
+  NotificationFeed,
+  NotificationRecord,
+  Reminder,
+  ReminderRunResult,
   RiskAssessment,
 } from './types'
 
 /**
  * Clearly labelled demo adapter.
- * Reuses the same demo field id, forecast shape, crop thresholds and decision policy as the
- * local backend so the UI matches `python -m frost_agent.cli demo`. It never contacts a
- * network and never claims a real delivery or reply.
+ * Reuses the same demo forecast shape, provisional crop thresholds and decision policy as
+ * the local backend. It never contacts a network and never claims a real delivery or reply.
+ * Demo acknowledgements and escalations are stored locally in the browser and labelled
+ * simulated.
  */
 
 const DEMO_FIELDS_KEY = 'fg.demo.fields.v1'
+export const DEMO_ALERT_STATE_KEY = 'fg.demo.alertState.v1'
+const DEMO_REMINDERS_KEY = 'fg.demo.reminders.v1'
+const DEMO_NOTIFICATIONS_KEY = 'fg.demo.notifications.v1'
 
+// PROVISIONAL thresholds, mirroring services/risk_engine/data/crop_rules.json.
 const CRITICAL_C: Record<string, Record<string, number>> = {
   mustard: { seedling: -1.0, flowering: 0.0, pod_filling: 0.0 },
   potato: { vegetative: -0.5, tuber_bulking: 0.0 },
   wheat: { tillering: -3.0, flowering: -1.0, grain_filling: -1.0 },
+  tomato: { seedling: 2.0, flowering: 1.0, fruiting: 1.0 },
+  peas: { seedling: -2.0, flowering: 0.0, pod_filling: 0.0 },
+  chickpea: { seedling: -2.0, flowering: 0.0, pod_filling: 0.0 },
+  barley: { tillering: -4.0, flowering: -1.0, grain_filling: -1.0 },
+  lentil: { seedling: -2.0, flowering: 0.0, pod_filling: 0.0 },
+  onion: { seedling: 0.0, vegetative: -1.0, bulb_development: 0.0 },
+}
+
+const DEMO_RECOMMENDATIONS: Record<string, string[]> = {
+  mustard: [
+    'Flowering mustard is very frost-sensitive. Light watering before midnight can help if the field is dry.',
+    'Prepare smoke at the field edge where permitted. This is general guidance, not expert advice.',
+  ],
+  wheat: [
+    'Flowering wheat is sensitive to frost. Consider light watering before midnight if the field is dry.',
+    'Prepare smoke at the field edge where permitted. This is general guidance, not expert advice.',
+  ],
+  tomato: [
+    'Tomato plants are frost-sensitive. Cover plants where possible and keep the soil lightly moist.',
+    'This is general guidance, not expert advice.',
+  ],
+}
+
+const DEMO_RECOMMENDATIONS_HI: Record<string, string[]> = {
+  mustard: [
+    'फूल अवस्था में सरसों पाले के प्रति बहुत संवेदनशील है। खेत सूखा हो तो आधी रात से पहले हल्की सिंचाई करें।',
+    'जहाँ अनुमति हो खेत के किनारे धुआँ की तैयारी रखें। यह सामान्य सलाह है, विशेषज्ञ सलाह नहीं।',
+  ],
+  wheat: [
+    'फूलते समय गेहूँ पाले के प्रति संवेदनशील है। खेत सूखा हो तो आधी रात से पहले हल्की सिंचाई करें।',
+    'जहाँ अनुमति हो खेत के किनारे धुआँ की तैयारी रखें। यह सामान्य सलाह है, विशेषज्ञ सलाह नहीं।',
+  ],
+  tomato: [
+    'टमाटर पाले के प्रति संवेदनशील है। जहाँ संभव हो पौधों को ढकें और मिट्टी हल्की नम रखें।',
+    'यह सामान्य सलाह है, विशेषज्ञ सलाह नहीं।',
+  ],
 }
 
 const WATCH_BAND_C = 3.0
@@ -39,6 +85,38 @@ const DEMO_SKY: Record<DemoScenario, { cloud: number; wind: number }> = {
   frost: { cloud: 5, wind: 3 },
   mild: { cloud: 80, wind: 14 },
   borderline: { cloud: 90, wind: 15 },
+}
+
+interface DemoAlertState {
+  acknowledged?: boolean
+  escalated?: boolean
+}
+
+function readAlertState(): Record<string, DemoAlertState> {
+  try {
+    const raw = window.localStorage.getItem(DEMO_ALERT_STATE_KEY)
+    if (!raw) return {}
+    const parsed = JSON.parse(raw) as unknown
+    return parsed && typeof parsed === 'object' ? (parsed as Record<string, DemoAlertState>) : {}
+  } catch {
+    return {}
+  }
+}
+
+function writeAlertState(state: Record<string, DemoAlertState>) {
+  try {
+    window.localStorage.setItem(DEMO_ALERT_STATE_KEY, JSON.stringify(state))
+  } catch {
+    // Demo state still works in memory for the current render.
+  }
+}
+
+export function resetDemoAlertState() {
+  try {
+    window.localStorage.removeItem(DEMO_ALERT_STATE_KEY)
+  } catch {
+    // Ignore storage errors.
+  }
 }
 
 function seedFields(): Field[] {
@@ -96,7 +174,18 @@ export function makeDemoForecast(scenario: DemoScenario, lat: number, lon: numbe
       humidity_pct: 60,
     }
   })
-  return { lat, lon, source: `demo:${scenario}`, hours }
+  return {
+    lat,
+    lon,
+    source: `demo:${scenario}`,
+    simulated: true,
+    fetched_at: '2026-01-10T17:00:00+00:00',
+    forecast_period: {
+      start: hours[0]?.time ?? '',
+      end: hours[hours.length - 1]?.time ?? '',
+    },
+    hours,
+  }
 }
 
 function radiativeAdjustmentC(cloudPct: number | null | undefined, windKmh: number | null | undefined) {
@@ -114,6 +203,13 @@ function scoreFor(effectiveMinC: number, criticalC: number): number {
   }
   const depth = Math.min(criticalC - effectiveMinC, WATCH_BAND_C)
   return Math.round(70 + (30 * depth) / WATCH_BAND_C)
+}
+
+function riskLevelForScore(score: number): RiskAssessment['risk_level'] {
+  if (score >= 90) return 'critical'
+  if (score >= 70) return 'high'
+  if (score >= 40) return 'moderate'
+  return 'low'
 }
 
 function confidenceFor(effectiveMinC: number, criticalC: number): RiskAssessment['confidence'] {
@@ -137,6 +233,7 @@ export function makeDemoEvaluation(
   crop: string,
   stage: string,
   isRecheck = false,
+  fieldId?: string,
 ): Evaluation {
   const criticalC = CRITICAL_C[crop]?.[stage]
   if (criticalC === undefined) {
@@ -159,10 +256,19 @@ export function makeDemoEvaluation(
       ? [`Clear, calm sky: crop surface may be ~${worst.adjustment.toFixed(0)}°C colder than the air`]
       : []),
     `${crop} (${stage}) damage threshold: ${criticalC.toFixed(1)}°C`,
+    'Crop threshold is provisional and not yet verified by an agriculture expert',
+  ]
+  const decision = decideRisk(score, confidence, isRecheck)
+  const recommendations = DEMO_RECOMMENDATIONS[crop] ?? [
+    'This crop threshold is provisional. Check plants in the morning and ask a local agriculture advisor.',
+  ]
+  const recommendationsHi = DEMO_RECOMMENDATIONS_HI[crop] ?? [
+    'यह फसल सीमा अस्थायी है। सुबह पौधे देखें और स्थानीय कृषि सलाहकार से पूछें।',
   ]
   return {
     risk: {
       score,
+      risk_level: riskLevelForScore(score),
       confidence,
       worst_hour: worst.hour.time,
       min_temp_c: worst.hour.temperature_c as number,
@@ -171,12 +277,43 @@ export function makeDemoEvaluation(
       crop,
       stage,
       reasons,
+      recommendations,
+      recommendations_hi: recommendationsHi,
+      provisional_threshold: true,
+      data_quality: {
+        usable_hours: usable.length,
+        total_hours: (forecast.hours ?? []).length,
+        missing_ratio: 0,
+        sufficient: true,
+      },
+      forecast_source: forecast.source,
+      forecast_period: forecast.forecast_period ?? null,
+      evaluated_at: '2026-01-10T17:00:00+00:00',
+      field_id: fieldId ?? null,
+      advice_note:
+        'General guidance only, not expert agricultural advice. Following it does not guarantee protection from frost damage.',
     },
-    decision: decideRisk(score, confidence, isRecheck),
+    decision,
+    risk_level: decision === 'alert' ? 'warning' : decision === 'recheck' ? 'watch' : 'safe',
+    evaluation: {
+      field_id: fieldId ?? null,
+      crop,
+      stage,
+      decision,
+      risk_level: riskLevelForScore(score),
+      evaluated_at: '2026-01-10T17:00:00+00:00',
+      forecast_source: forecast.source,
+      forecast_period: forecast.forecast_period ?? null,
+      recommendations,
+      recommendations_hi: recommendationsHi,
+      advice_note:
+        'General guidance only, not expert agricultural advice. Following it does not guarantee protection from frost damage.',
+    },
   }
 }
 
 function buildDemoAlerts(fields: Field[], scenario: DemoScenario): AlertFeed {
+  const state = readAlertState()
   const alerts = fields.flatMap((field) => {
     let evaluation: Evaluation
     try {
@@ -184,15 +321,21 @@ function buildDemoAlerts(fields: Field[], scenario: DemoScenario): AlertFeed {
         makeDemoForecast(scenario, field.lat, field.lon),
         field.crop,
         field.stage,
+        false,
+        field.field_id,
       )
     } catch {
       return []
     }
     if (evaluation.decision === 'ignore') return []
     const isAlert = evaluation.decision === 'alert'
+    const id = `demo-${field.field_id}-${scenario}`
+    const stored = state[id] ?? {}
+    const acknowledged = isAlert && Boolean(stored.acknowledged)
+    const escalated = isAlert && !acknowledged && Boolean(stored.escalated)
     return [
       {
-        id: `demo-${field.field_id}-${scenario}`,
+        id,
         field_id: field.field_id,
         field_name: field.name,
         crop: field.crop,
@@ -201,8 +344,14 @@ function buildDemoAlerts(fields: Field[], scenario: DemoScenario): AlertFeed {
         created_at: '2026-01-10T17:00:00',
         channel: 'Demo outbox (simulated)',
         delivery: isAlert ? 'simulated_outbox' : 'not_sent',
-        acknowledgement: isAlert ? 'awaiting' : 'not_applicable',
-        escalation: isAlert ? 'waiting_period' : 'not_needed',
+        acknowledgement: isAlert ? (acknowledged ? 'confirmed' : 'awaiting') : 'not_applicable',
+        escalation: isAlert
+          ? acknowledged
+            ? 'not_needed'
+            : escalated
+              ? 'escalated'
+              : 'waiting_period'
+          : 'not_needed',
         message: isAlert
           ? 'Simulated frost warning: low temperature is expected tonight. This is demo data, not a real message.'
           : 'Simulated borderline night: a later weather check is planned. This is demo data.',
@@ -214,6 +363,82 @@ function buildDemoAlerts(fields: Field[], scenario: DemoScenario): AlertFeed {
 }
 
 let demoFields = seedFields()
+
+function readStoredReminders(): Reminder[] {
+  try {
+    const raw = window.localStorage.getItem(DEMO_REMINDERS_KEY)
+    const parsed = raw ? (JSON.parse(raw) as unknown) : []
+    return Array.isArray(parsed) ? (parsed as Reminder[]) : []
+  } catch {
+    return []
+  }
+}
+
+function writeStoredReminders(reminders: Reminder[]) {
+  try {
+    window.localStorage.setItem(DEMO_REMINDERS_KEY, JSON.stringify(reminders))
+  } catch {
+    // Demo reminders still work in memory for this render.
+  }
+}
+
+function readStoredNotifications(): NotificationRecord[] {
+  try {
+    const raw = window.localStorage.getItem(DEMO_NOTIFICATIONS_KEY)
+    const parsed = raw ? (JSON.parse(raw) as unknown) : []
+    return Array.isArray(parsed) ? (parsed as NotificationRecord[]) : []
+  } catch {
+    return []
+  }
+}
+
+function writeStoredNotifications(notifications: NotificationRecord[]) {
+  try {
+    window.localStorage.setItem(DEMO_NOTIFICATIONS_KEY, JSON.stringify(notifications))
+  } catch {
+    // Demo notifications still work in memory for this render.
+  }
+}
+
+function buildDemoNotificationFeed(fieldId?: string): NotificationFeed {
+  const fields = readStoredFields()
+  const alerts = buildDemoAlerts(fields, 'frost').alerts.map(
+    (alert): NotificationRecord => ({
+      id: alert.id,
+      field_id: alert.field_id,
+      field_name: alert.field_name,
+      type: 'frost_alert',
+      title: 'Frost warning',
+      message: alert.message,
+      risk_level: alert.severity,
+      decision: alert.decision,
+      alert_id: alert.id,
+      created_at: alert.created_at,
+      acknowledgement_status:
+        alert.acknowledgement === 'confirmed' ? 'acknowledged' : 'pending',
+      channel: alert.channel,
+      delivery_status: 'simulated_outbox',
+      simulated: true,
+      source: 'alert',
+      in_app: true,
+      delivery: 'simulated_outbox',
+      acknowledgement: alert.acknowledgement,
+    }),
+  )
+  const stored = readStoredNotifications().filter((item) => {
+    if (!fieldId) return true
+    return item.field_id === fieldId
+  })
+  const merged = [...alerts, ...stored]
+    .filter((item) => !fieldId || item.field_id === fieldId)
+    .sort((a, b) => (a.created_at < b.created_at ? 1 : -1))
+  return {
+    available: true,
+    notifications: merged,
+    count: merged.length,
+    unreadCount: merged.filter((item) => item.acknowledgement === 'awaiting').length,
+  }
+}
 
 export const demoAdapter: DataAdapter = {
   mode: 'demo',
@@ -242,6 +467,8 @@ export const demoAdapter: DataAdapter = {
       lon: input.lon,
       location_name: input.location_name?.trim() || undefined,
       contact_phone: input.contact_phone?.trim() || undefined,
+      child_phone: input.child_phone?.trim() || undefined,
+      whatsapp_consent: input.whatsapp_consent,
       child_chat_id: input.child_chat_id?.trim() || undefined,
       language: 'hi',
     }
@@ -270,6 +497,12 @@ export const demoAdapter: DataAdapter = {
       ...(update.contact_phone !== undefined
         ? { contact_phone: update.contact_phone.trim() || undefined }
         : {}),
+      ...(update.child_phone !== undefined
+        ? { child_phone: update.child_phone.trim() || undefined }
+        : {}),
+      ...(update.whatsapp_consent !== undefined
+        ? { whatsapp_consent: update.whatsapp_consent }
+        : {}),
       ...(update.parent_chat_id !== undefined
         ? { parent_chat_id: update.parent_chat_id.trim() || undefined }
         : {}),
@@ -290,20 +523,206 @@ export const demoAdapter: DataAdapter = {
     writeStoredFields(demoFields)
   },
 
-  async acknowledgeAlert() {
-    // Demo alerts are generated from simulated weather; there is no stored reply to change.
+  async acknowledgeAlert(alertId) {
+    const state = readAlertState()
+    state[alertId] = { ...(state[alertId] ?? {}), acknowledged: true }
+    writeAlertState(state)
+  },
+
+  async escalateAlert(alertId) {
+    const state = readAlertState()
+    state[alertId] = {
+      ...(state[alertId] ?? {}),
+      acknowledged: false,
+      escalated: true,
+    }
+    writeAlertState(state)
+  },
+
+  async explainRisk(fieldId, language, question = '') {
+    const fields = readStoredFields()
+    const field = fields.find((item) => item.field_id === fieldId)
+    if (!field) throw new Error('Field not found.')
+    const explanation: AiExplanation = {
+      field_id: fieldId,
+      language,
+      ai_generated: false,
+      model_provider: 'demo-template',
+      explanation:
+        language === 'hi'
+          ? 'यह डेमो व्याख्या है। असली AI व्याख्या के लिए कनेक्टेड मोड में सर्वर पर Gemini सेट करें। जोखिम का स्तर फसल नियमों से तय होता है, AI से नहीं।'
+          : `This is a simulated demo explanation${question ? ` for your question "${question}"` : ''}. Connect the backend with a configured AI model (Gemini/Ollama) for real AI explanations. The risk level is always decided by the deterministic crop rules, not by AI.`,
+      source: 'Simulated demo explanation (not generated by an AI model).',
+    }
+    return explanation
   },
 
   async getForecast(field, scenario = 'frost') {
     return makeDemoForecast(scenario, field.lat, field.lon)
   },
 
-  async evaluateRisk(forecast, crop, stage, isRecheck = false) {
-    return makeDemoEvaluation(forecast, crop, stage, isRecheck)
+  async evaluateRisk(forecast, crop, stage, isRecheck = false, fieldId) {
+    return makeDemoEvaluation(forecast, crop, stage, isRecheck, fieldId)
   },
 
   async listAlerts(fields, scenario = 'frost') {
     return buildDemoAlerts(fields, scenario)
+  },
+
+  async listReminders(fieldId?: string) {
+    const reminders = readStoredReminders()
+    return fieldId ? reminders.filter((item) => item.field_id === fieldId) : reminders
+  },
+
+  async createReminder(fieldId: string, intervalHours: number) {
+    const reminders = readStoredReminders()
+    const now = new Date()
+    const existing = reminders.find((item) => item.field_id === fieldId)
+    const record: Reminder = {
+      id: existing?.id ?? `rm_demo_${fieldId}`,
+      field_id: fieldId,
+      interval_hours: intervalHours,
+      due_at: new Date(now.getTime() + intervalHours * 3600_000).toISOString(),
+      created_at: existing?.created_at ?? now.toISOString(),
+      updated_at: now.toISOString(),
+      last_checked_at: null,
+      last_check_status: null,
+      last_risk_level: null,
+      last_decision: null,
+      last_score: null,
+      rescheduled: Boolean(existing),
+    }
+    writeStoredReminders([...reminders.filter((item) => item.field_id !== fieldId), record])
+    return record
+  },
+
+  async cancelReminder(reminderId: string) {
+    writeStoredReminders(readStoredReminders().filter((item) => item.id !== reminderId))
+  },
+
+  async listNotifications(fieldId?: string) {
+    return buildDemoNotificationFeed(fieldId)
+  },
+
+  async sendTestNotification(fieldId?: string, fieldName?: string) {
+    const now = new Date().toISOString()
+    const record: NotificationRecord = {
+      id: `nt_demo_${Math.random().toString(16).slice(2, 10)}`,
+      field_id: fieldId,
+      field_name: fieldName,
+      type: 'test',
+      title: 'Test notification',
+      message:
+        'Simulated test in-app notification. Demo mode does not send external messages.',
+      created_at: now,
+      acknowledgement_status: 'pending',
+      channel: 'demo_inapp',
+      delivery_status: 'simulated_outbox',
+      simulated: true,
+      source: 'notification',
+      in_app: true,
+      delivery: 'simulated_outbox',
+      acknowledgement: 'awaiting',
+    }
+    writeStoredNotifications([record, ...readStoredNotifications()])
+    return record
+  },
+
+  async acknowledgeNotification(notificationId: string) {
+    if (notificationId.startsWith('demo-')) {
+      const state = readAlertState()
+      state[notificationId] = { ...(state[notificationId] ?? {}), acknowledged: true }
+      writeAlertState(state)
+      return
+    }
+    const now = new Date().toISOString()
+    writeStoredNotifications(
+      readStoredNotifications().map((item) =>
+        item.id === notificationId
+          ? {
+              ...item,
+              acknowledgement_status: 'acknowledged',
+              acknowledged_at: now,
+              acknowledgement: 'confirmed',
+            }
+          : item,
+      ),
+    )
+  },
+
+  async runDueReminders(): Promise<ReminderRunResult> {
+    const now = new Date()
+    const fields = readStoredFields()
+    const reminders = readStoredReminders()
+    const events: ReminderRunResult['events'] = []
+    const notifications: NotificationRecord[] = []
+    const nextReminders: Reminder[] = []
+    for (const reminder of reminders) {
+      if (new Date(reminder.due_at).getTime() > now.getTime()) {
+        nextReminders.push(reminder)
+        continue
+      }
+      const field = fields.find((item) => item.field_id === reminder.field_id)
+      if (!field) {
+        events.push({
+          phase: 'reminder',
+          field_id: reminder.field_id,
+          decision: 'field_missing',
+        })
+        continue
+      }
+      const evaluation = makeDemoEvaluation(
+        makeDemoForecast('frost', field.lat, field.lon),
+        field.crop,
+        field.stage,
+        false,
+        field.field_id,
+      )
+      const notification: NotificationRecord = {
+        id: `nt_demo_${Math.random().toString(16).slice(2, 10)}`,
+        field_id: field.field_id,
+        field_name: field.name,
+        type: 'reminder',
+        title: `Simulated risk update: ${evaluation.risk.risk_level}`,
+        message: `Simulated scheduled check: ${evaluation.risk.risk_level} frost risk, forecast low ${evaluation.risk.min_temp_c}°C. ${evaluation.risk.recommendations?.[0] ?? ''}`,
+        risk_level: evaluation.risk.risk_level,
+        decision: evaluation.decision,
+        recommendation: evaluation.risk.recommendations?.[0] ?? null,
+        created_at: now.toISOString(),
+        acknowledgement_status: 'pending',
+        channel: 'demo_inapp',
+        delivery_status: 'simulated_outbox',
+        simulated: true,
+        source: 'notification',
+        in_app: true,
+        delivery: 'simulated_outbox',
+        acknowledgement: 'awaiting',
+      }
+      notifications.push(notification)
+      nextReminders.push({
+        ...reminder,
+        due_at: new Date(now.getTime() + reminder.interval_hours * 3600_000).toISOString(),
+        updated_at: now.toISOString(),
+        last_checked_at: now.toISOString(),
+        last_check_status: 'ok',
+        last_risk_level: evaluation.risk.risk_level ?? null,
+        last_decision: evaluation.decision,
+        last_score: evaluation.risk.score,
+      })
+      events.push({
+        phase: 'reminder',
+        field_id: field.field_id,
+        decision: evaluation.decision,
+        risk_level: evaluation.risk.risk_level,
+        notification_id: notification.id,
+        simulated: true,
+      })
+    }
+    writeStoredReminders(nextReminders)
+    if (notifications.length > 0) {
+      writeStoredNotifications([...notifications, ...readStoredNotifications()])
+    }
+    return { events, count: events.length }
   },
 }
 

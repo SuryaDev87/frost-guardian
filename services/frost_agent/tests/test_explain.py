@@ -1,0 +1,155 @@
+import json
+import os
+
+import pytest
+from frost_agent import explain
+
+FIELD = {
+    "field_id": "abc12345",
+    "name": "Papa's wheat field",
+    "crop": "wheat",
+    "stage": "flowering",
+}
+
+
+class FakeClients:
+    def __init__(self, saved=None):
+        self.saved = saved
+
+    def get_field(self, field_id):
+        return FIELD if field_id == "abc12345" else None
+
+    def get_risk_evaluation(self, field_id):
+        return self.saved
+
+
+def test_explain_uses_saved_evaluation_and_marks_ai_generated():
+    saved = {
+        "evaluation": {
+            "decision": "alert",
+            "risk": {
+                "risk_level": "critical",
+                "score": 100,
+                "min_temp_c": -1.0,
+                "critical_c": -1.0,
+                "reasons": ["Forecast low -1.0°C"],
+                "recommendations": ["Light watering"],
+            },
+        }
+    }
+    seen = {}
+
+    def fake_build_agent(**kwargs):
+        seen.update(kwargs)
+
+        def run(prompt):
+            seen["prompt"] = prompt
+            return "Simple Hindi explanation"
+
+        return run
+
+    result = explain.explain_field(
+        "abc12345",
+        language="hi",
+        question="Kya karun?",
+        clients=FakeClients(saved),
+        build_agent=fake_build_agent,
+    )
+    assert result["ai_generated"] is True
+    assert result["explanation"] == "Simple Hindi explanation"
+    assert seen["callback_handler"] is None
+    assert "abc12345" in json.dumps(result) or result["field_id"] == "abc12345"
+    assert "Hindi" in seen["prompt"]
+    assert "-1.0" in seen["prompt"]
+
+
+def test_explain_returns_clear_error_when_model_unavailable():
+    def fail_agent(**kwargs):
+        raise RuntimeError("quota exhausted")
+
+    try:
+        explain.explain_field("abc12345", clients=FakeClients(), build_agent=fail_agent)
+        raise AssertionError("expected ExplainError")
+    except explain.ExplainError as exc:
+        assert "unavailable" in str(exc).lower()
+        assert "deterministic" in str(exc).lower()
+
+
+def test_explain_handler_validates_and_handles_missing_field():
+    missing = explain.lambda_handler(
+        {"body": json.dumps({"field_id": "nope"})}, clients=FakeClients()
+    )
+    assert missing["statusCode"] == 404
+    bad = explain.lambda_handler({"body": json.dumps({"field_id": "../x"})}, clients=FakeClients())
+    assert bad["statusCode"] == 400
+    unavailable = explain.lambda_handler(
+        {"body": json.dumps({"field_id": "abc12345"})},
+        clients=FakeClients(),
+        build_agent=lambda **kwargs: (_ for _ in ()).throw(RuntimeError("no key")),
+    )
+    assert unavailable["statusCode"] == 503
+    body = json.loads(unavailable["body"])
+    assert "deterministic" in body["error"].lower()
+
+
+def test_explain_surfaces_missing_key_as_clear_error(caplog):
+    def fail_agent(**kwargs):
+        raise ValueError(
+            "FG_MODEL_PROVIDER=gemini requires GEMINI_API_KEY. "
+            "Set GEMINI_API_KEY in your environment (see .env.example)."
+        )
+
+    with caplog.at_level("ERROR", logger="frost_agent.explain"):
+        with pytest.raises(explain.ExplainError) as exc_info:
+            explain.explain_field("abc12345", clients=FakeClients(), build_agent=fail_agent)
+    message = str(exc_info.value)
+    assert "GEMINI_API_KEY" in message
+    assert "unavailable" in message.lower()
+    assert "deterministic" in message.lower()
+    # Full backend traceback is logged server-side.
+    assert any(record.exc_info for record in caplog.records)
+
+
+def test_explain_handles_missing_package_with_install_hint():
+    def fail_agent(**kwargs):
+        raise ModuleNotFoundError("No module named 'ollama'", name="ollama")
+
+    with pytest.raises(explain.ExplainError) as exc_info:
+        explain.explain_field("abc12345", clients=FakeClients(), build_agent=fail_agent)
+    message = str(exc_info.value)
+    assert "ollama" in message
+    assert "pip install" in message
+    assert "deterministic" in message.lower()
+
+
+def test_explain_reports_quota_without_raw_provider_text():
+    def fail_agent(**kwargs):
+        raise RuntimeError("429 RESOURCE_EXHAUSTED for key=SECRET-VALUE")
+
+    with pytest.raises(explain.ExplainError) as exc_info:
+        explain.explain_field("abc12345", clients=FakeClients(), build_agent=fail_agent)
+    message = str(exc_info.value)
+    assert "quota" in message.lower() or "rate limit" in message.lower()
+    assert "SECRET-VALUE" not in message
+
+
+@pytest.mark.skipif(not os.getenv("GEMINI_API_KEY"), reason="GEMINI_API_KEY is not set")
+def test_real_gemini_explanation_when_credentials_are_available(monkeypatch):
+    monkeypatch.setenv("FG_MODEL_PROVIDER", "gemini")
+    saved = {
+        "evaluation": {
+            "decision": "alert",
+            "risk": {
+                "risk_level": "high",
+                "score": 85,
+                "min_temp_c": -0.5,
+                "critical_c": 0.0,
+                "recommendations": ["Light watering"],
+            },
+        }
+    }
+    result = explain.explain_field("abc12345", language="en", clients=FakeClients(saved))
+    assert result["ai_generated"] is True
+    assert result["model_provider"] == "gemini"
+    assert result["explanation"].strip()
+    assert "deterministic" in result["source"].lower()

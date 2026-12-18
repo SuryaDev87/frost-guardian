@@ -1,17 +1,335 @@
 {
-  "_note": "PLACEHOLDER thresholds for development only. Replace with values from ICAR / state agriculture department advisories and cite the source for each crop in docs/crop-rules-sources.md before anyone relies on them.",
+  "_note": "PROVISIONAL thresholds for development and hackathon demonstration. NONE of these values is verified against ICAR / state agriculture department advisories. See docs/crop-rules-sources.md before relying on them. Every entry is marked provisional=true until an agricultural expert reviews it and a source is cited.",
   "mustard": {
-    "seedling": { "critical_c": -1.0 },
-    "flowering": { "critical_c": 0.0 },
-    "pod_filling": { "critical_c": 0.0 }
+    "seedling": {
+      "critical_c": -1.0,
+      "provisional": true,
+      "recommendations": [
+        "Light watering before a cold night can help, but do not waterlogged the field.",
+        "Prepare smoke at the field edge only where local rules allow it."
+      ],
+      "recommendations_hi": [
+        "ठंडी रात से पहले हल्की सिंचाई मदद कर सकती है, लेकिन खेत में पानी जमा न होने दें।",
+        "जहाँ स्थानीय नियम अनुमति दें, खेत के किनारे धुआँ की तैयारी रखें।"
+      ]
+    },
+    "flowering": {
+      "critical_c": 0.0,
+      "provisional": true,
+      "recommendations": [
+        "Flowering mustard is very frost-sensitive. Light watering before midnight can help if the field is dry.",
+        "Prepare smoke at the field edge and avoid disturbing the crop during the cold hours.",
+        "This is general guidance, not expert advice for your field. Ask your local agriculture officer if unsure."
+      ],
+      "recommendations_hi": [
+        "फूल अवस्था में सरसों पाले के प्रति बहुत संवेदनशील है। खेत सूखा हो तो आधी रात से पहले हल्की सिंचाई करें।",
+        "खेत के किनारे धुआँ की तैयारी रखें और ठंड के समय फसल को ज्यादा न छुएँ।",
+        "यह सामान्य सलाह है, विशेषज्ञ सलाह नहीं। संदेह हो तो स्थानीय कृषि अधिकारी से पूछें।"
+      ]
+    },
+    "pod_filling": {
+      "critical_c": 0.0,
+      "provisional": true,
+      "recommendations": [
+        "Pod filling is frost-sensitive. Consider light watering if the field is dry and smoke where permitted.",
+        "Check the crop for damage in the morning and ask a local advisor before using chemicals."
+      ],
+      "recommendations_hi": [
+        "फली भरते समय पाला नुकसान कर सकता है। खेत सूखा हो तो हल्की सिंचाई करें और अनुमति के अनुसार धुआँ करें।",
+        "सुबह फसल की जाँच करें और किसी भी दवा से पहले स्थानीय सलाहकार से पूछें।"
+      ]
+    }
   },
   "potato": {
-    "vegetative": { "critical_c": -0.5 },
-    "tuber_bulking": { "critical_c": 0.0 }
+    "vegetative": {
+      "critical_c": -0.5,
+      "provisional": true,
+      "recommendations": [
+        "Earthing up the soil around plants can protect the base, but do it before the cold night.",
+        "Light watering can help if the soil is dry."
+      ],
+      "recommendations_hi": [
+        "पौधों के आसपास मिट्टी चढ़ाना जड़ों की रक्षा कर सकता है, लेकिन यह ठंडी रात से पहले करें।",
+        "मिट्टी सूखी हो तो हल्की सिंचाई मदद कर सकती है।"
+      ]
+    },
+    "tuber_bulking": {
+      "critical_c": 0.0,
+      "provisional": true,
+      "recommendations": [
+        "Tuber bulking is sensitive to frost. Keep the field moist with light watering before midnight if dry.",
+        "Prepare smoke at the field edge where permitted and check leaves in the morning."
+      ],
+      "recommendations_hi": [
+        "कंद बनने के समय पाला नुकसान कर सकता है। खेत सूखा हो तो आधी रात से पहले हल्की सिंचाई करें।",
+        "जहाँ अनुमति हो खेत के किनारे धुआँ करें और सुबह पत्तियों की जाँच करें।"
+      ]
+    }
   },
   "wheat": {
-    "tillering": { "critical_c": -3.0 },
-    "flowering": { "critical_c": -1.0 },
-    "grain_filling": { "critical_c": -1.0 }
+    "tillering": {
+      "critical_c": -3.0,
+      "provisional": true,
+      "recommendations": [
+        "Wheat at tillering is more frost-tolerant. Light watering can help if the soil is dry.",
+        "Watch the forecast again tomorrow if the cold continues."
+      ],
+      "recommendations_hi": [
+        "कल्ले बनते समय गेहूँ पाले को ज्यादा सहन करता है। मिट्टी सूखी हो तो हल्की सिंचाई करें।",
+        "ठंड बनी रहे तो अगले दिन मौसम फिर देखें।"
+      ]
+    },
+    "flowering": {
+      "critical_c": -1.0,
+      "provisional": true,
+      "recommendations": [
+        "Flowering wheat is sensitive to frost. Consider light watering before midnight if the field is dry.",
+        "Prepare smoke at the field edge where permitted and avoid walking through the crop at night."
+      ],
+      "recommendations_hi": [
+        "फूलते समय गेहूँ पाले के प्रति संवेदनशील है। खेत सूखा हो तो आधी रात से पहले हल्की सिंचाई करें।",
+        "जहाँ अनुमति हो खेत के किनारे धुआँ करें और रात में फसल के बीच न चलें।"
+      ]
+    },
+    "grain_filling": {
+      "critical_c": -1.0,
+      "provisional": true,
+      "recommendations": [
+        "Grain filling is frost-sensitive. Light watering can help if the soil is dry.",
+        "Check the crop in the morning and ask a local advisor if you see white or damaged tips."
+      ],
+      "recommendations_hi": [
+        "दाना भरते समय पाला नुकसान कर सकता है। मिट्टी सूखी हो तो हल्की सिंचाई करें।",
+        "सुबह फसल देखें और सफेद या खराब सिरे दिखें तो स्थानीय सलाहकार से पूछें।"
+      ]
+    }
+  },
+  "tomato": {
+    "seedling": {
+      "critical_c": 2.0,
+      "provisional": true,
+      "recommendations": [
+        "Tomato seedlings are very frost-sensitive. Cover them with cloth or plastic where possible.",
+        "Move nursery trays under cover if they are not planted yet."
+      ],
+      "recommendations_hi": [
+        "टमाटर की पौध पाले के प्रति बहुत संवेदनशील है। जहाँ संभव हो कपड़े या प्लास्टिक से ढकें।",
+        "नर्सरी की पौध अभी लगी नहीं है तो उसे ढके स्थान पर रखें।"
+      ]
+    },
+    "flowering": {
+      "critical_c": 1.0,
+      "provisional": true,
+      "recommendations": [
+        "Tomato flowers can drop in cold nights. Cover plants where possible and keep the soil lightly moist.",
+        "Avoid heavy watering on a cold night because wet leaves and cold air can worsen damage."
+      ],
+      "recommendations_hi": [
+        "ठंडी रातों में टमाटर के फूल गिर सकते हैं। जहाँ संभव हो पौधों को ढकें और मिट्टी हल्की नम रखें।",
+        "ठंडी रात में ज्यादा पानी न दें, गीली पत्तियाँ और ठंडी हवा नुकसान बढ़ा सकते हैं।"
+      ]
+    },
+    "fruiting": {
+      "critical_c": 1.0,
+      "provisional": true,
+      "recommendations": [
+        "Fruiting tomato is sensitive to cold. Cover plants where possible and pick ripe fruit before a severe night.",
+        "Inspect fruit and leaves in the morning for cold damage."
+      ],
+      "recommendations_hi": [
+        "फलते समय टमाटर ठंड के प्रति संवेदनशील है। जहाँ संभव हो पौधे ढकें और कड़ी रात से पहले पके फल तोड़ लें।",
+        "सुबह फल और पत्तियों में ठंड से नुकसान देखें।"
+      ]
+    }
+  },
+  "peas": {
+    "seedling": {
+      "critical_c": -2.0,
+      "provisional": true,
+      "recommendations": [
+        "Pea seedlings can tolerate mild cold. Light watering can help if the soil is dry.",
+        "Watch the forecast if the cold is forecast to stay below freezing."
+      ],
+      "recommendations_hi": [
+        "मटर की पौध हल्की ठंड सह लेती है। मिट्टी सूखी हो तो हल्की सिंचाई करें।",
+        "ठंड जमने से नीचे रहने का अनुमान हो तो मौसम देखते रहें।"
+      ]
+    },
+    "flowering": {
+      "critical_c": 0.0,
+      "provisional": true,
+      "recommendations": [
+        "Flowering peas are sensitive to frost. Consider light watering before midnight if the field is dry.",
+        "Prepare smoke at the field edge where permitted."
+      ],
+      "recommendations_hi": [
+        "फूलते समय मटर पाले के प्रति संवेदनशील है। खेत सूखा हो तो आधी रात से पहले हल्की सिंचाई करें।",
+        "जहाँ अनुमति हो खेत के किनारे धुआँ की तैयारी रखें।"
+      ]
+    },
+    "pod_filling": {
+      "critical_c": 0.0,
+      "provisional": true,
+      "recommendations": [
+        "Pod filling is frost-sensitive. Light watering can help if the soil is dry.",
+        "Check pods in the morning for damage and ask a local advisor before spraying anything."
+      ],
+      "recommendations_hi": [
+        "फली भरते समय पाला नुकसान कर सकता है। मिट्टी सूखी हो तो हल्की सिंचाई करें।",
+        "सुबह फलियों की जाँच करें और कुछ छिड़काव से पहले स्थानीय सलाहकार से पूछें।"
+      ]
+    }
+  },
+  "chickpea": {
+    "seedling": {
+      "critical_c": -2.0,
+      "provisional": true,
+      "recommendations": [
+        "Chickpea seedlings tolerate mild cold. Light watering can help if the soil is dry.",
+        "Watch the forecast again if freezing cold is expected."
+      ],
+      "recommendations_hi": [
+        "चने की पौध हल्की ठंड सह लेती है। मिट्टी सूखी हो तो हल्की सिंचाई करें।",
+        "बर्फ जैसी ठंड का अनुमान हो तो मौसम फिर देखें।"
+      ]
+    },
+    "flowering": {
+      "critical_c": 0.0,
+      "provisional": true,
+      "recommendations": [
+        "Flowering chickpea is sensitive to frost. Consider light watering before midnight if the field is dry.",
+        "Prepare smoke at the field edge where permitted."
+      ],
+      "recommendations_hi": [
+        "फूलते समय चना पाले के प्रति संवेदनशील है। खेत सूखा हो तो आधी रात से पहले हल्की सिंचाई करें।",
+        "जहाँ अनुमति हो खेत के किनारे धुआँ की तैयारी रखें।"
+      ]
+    },
+    "pod_filling": {
+      "critical_c": 0.0,
+      "provisional": true,
+      "recommendations": [
+        "Pod filling is frost-sensitive. Light watering can help if the soil is dry.",
+        "Check plants in the morning for damaged flowers or pods."
+      ],
+      "recommendations_hi": [
+        "फली भरते समय पाला नुकसान कर सकता है। मिट्टी सूखी हो तो हल्की सिंचाई करें।",
+        "सुबह पौधों में खराब फूल या फलियाँ देखें।"
+      ]
+    }
+  },
+  "barley": {
+    "tillering": {
+      "critical_c": -4.0,
+      "provisional": true,
+      "recommendations": [
+        "Barley tillering is relatively frost-tolerant. Light watering can help if the soil is dry.",
+        "Keep checking the forecast on cold nights."
+      ],
+      "recommendations_hi": [
+        "कल्ले बनते समय जौ पाले को काफी सहन करता है। मिट्टी सूखी हो तो हल्की सिंचाई करें।",
+        "ठंडी रातों में मौसम देखते रहें।"
+      ]
+    },
+    "flowering": {
+      "critical_c": -1.0,
+      "provisional": true,
+      "recommendations": [
+        "Flowering barley is sensitive to frost. Consider light watering before midnight if the field is dry.",
+        "Prepare smoke at the field edge where permitted."
+      ],
+      "recommendations_hi": [
+        "फूलते समय जौ पाले के प्रति संवेदनशील है। खेत सूखा हो तो आधी रात से पहले हल्की सिंचाई करें।",
+        "जहाँ अनुमति हो खेत के किनारे धुआँ की तैयारी रखें।"
+      ]
+    },
+    "grain_filling": {
+      "critical_c": -1.0,
+      "provisional": true,
+      "recommendations": [
+        "Grain filling is frost-sensitive. Light watering can help if the soil is dry.",
+        "Inspect the crop in the morning for cold damage."
+      ],
+      "recommendations_hi": [
+        "दाना भरते समय पाला नुकसान कर सकता है। मिट्टी सूखी हो तो हल्की सिंचाई करें।",
+        "सुबह फसल में ठंड से नुकसान देखें।"
+      ]
+    }
+  },
+  "lentil": {
+    "seedling": {
+      "critical_c": -2.0,
+      "provisional": true,
+      "recommendations": [
+        "Lentil seedlings tolerate mild cold. Light watering can help if the soil is dry.",
+        "Watch the forecast if freezing cold is expected."
+      ],
+      "recommendations_hi": [
+        "मसूर की पौध हल्की ठंड सह लेती है। मिट्टी सूखी हो तो हल्की सिंचाई करें।",
+        "बर्फ जैसी ठंड का अनुमान हो तो मौसम देखते रहें।"
+      ]
+    },
+    "flowering": {
+      "critical_c": 0.0,
+      "provisional": true,
+      "recommendations": [
+        "Flowering lentil is sensitive to frost. Consider light watering before midnight if the field is dry.",
+        "Prepare smoke at the field edge where permitted."
+      ],
+      "recommendations_hi": [
+        "फूलते समय मसूर पाले के प्रति संवेदनशील है। खेत सूखा हो तो आधी रात से पहले हल्की सिंचाई करें।",
+        "जहाँ अनुमति हो खेत के किनारे धुआँ की तैयारी रखें।"
+      ]
+    },
+    "pod_filling": {
+      "critical_c": 0.0,
+      "provisional": true,
+      "recommendations": [
+        "Pod filling is frost-sensitive. Light watering can help if the soil is dry.",
+        "Check pods in the morning for cold damage."
+      ],
+      "recommendations_hi": [
+        "फली भरते समय पाला नुकसान कर सकता है। मिट्टी सूखी हो तो हल्की सिंचाई करें।",
+        "सुबह फलियों में ठंड से नुकसान देखें।"
+      ]
+    }
+  },
+  "onion": {
+    "seedling": {
+      "critical_c": 0.0,
+      "provisional": true,
+      "recommendations": [
+        "Onion seedlings are sensitive to frost. Cover nursery beds where possible.",
+        "Light watering can help if the soil is dry."
+      ],
+      "recommendations_hi": [
+        "प्याज की पौध पाले के प्रति संवेदनशील है। जहाँ संभव हो नर्सरी क्यारियाँ ढकें।",
+        "मिट्टी सूखी हो तो हल्की सिंचाई करें।"
+      ]
+    },
+    "vegetative": {
+      "critical_c": -1.0,
+      "provisional": true,
+      "recommendations": [
+        "Onion plants can tolerate mild cold. Light watering can help if the soil is dry.",
+        "Prepare smoke at the field edge where permitted."
+      ],
+      "recommendations_hi": [
+        "प्याज का पौध हल्की ठंड सह लेता है। मिट्टी सूखी हो तो हल्की सिंचाई करें।",
+        "जहाँ अनुमति हो खेत के किनारे धुआँ की तैयारी रखें।"
+      ]
+    },
+    "bulb_development": {
+      "critical_c": 0.0,
+      "provisional": true,
+      "recommendations": [
+        "Bulb development is sensitive to frost. Consider light watering before midnight if the field is dry.",
+        "Check leaves in the morning for white or damaged tips."
+      ],
+      "recommendations_hi": [
+        "कंद बनते समय पाला नुकसान कर सकता है। खेत सूखा हो तो आधी रात से पहले हल्की सिंचाई करें।",
+        "सुबह पत्तियों में सफेद या खराब सिरे देखें।"
+      ]
+    }
   }
 }

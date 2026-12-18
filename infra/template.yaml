@@ -10,8 +10,11 @@ Parameters:
   NotifyChannel:
     Type: String
     Default: outbox
-    AllowedValues: [outbox, telegram]
-    Description: outbox writes simulated files; telegram needs TELEGRAM_BOT_TOKEN from the environment
+    AllowedValues: [outbox, whatsapp, telegram]
+    Description: >
+      outbox writes simulated files; whatsapp uses Meta WhatsApp Business Cloud API
+      (needs WHATSAPP_TOKEN and WHATSAPP_PHONE_NUMBER_ID plus field consent); telegram is a
+      legacy development adapter only. WhatsApp credentials are not stored in this template.
   ReplyWaitSeconds:
     Type: Number
     Default: 2700

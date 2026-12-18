@@ -8,17 +8,20 @@ import {
   type ReactNode,
 } from 'react'
 import { dataAdapter, defaultDemoScenario } from '../services/adapter'
+import { DEMO_ALERT_STATE_KEY } from '../services/demo'
 import type {
   AlertFeed,
   DemoScenario,
   Evaluation,
   Field,
   FieldInput,
+  FieldUpdate,
   Forecast,
 } from '../services/types'
 
 const SELECTED_KEY = 'fg.selectedField.v1'
 const SCENARIO_KEY = 'fg.demo.scenario.v1'
+const ALERTS_READ_KEY = 'fg.alerts.read.v1'
 
 interface AppDataValue {
   mode: 'demo' | 'api'
@@ -33,9 +36,12 @@ interface AppDataValue {
   loadingFieldData: boolean
   error: string | null
   demoScenario: DemoScenario
+  unreadCount: number
+  markAlertsRead: (alertIds: string[]) => void
   selectField: (fieldId: string) => void
   refresh: () => void
   addField: (input: FieldInput) => Promise<Field>
+  updateField: (fieldId: string, update: FieldUpdate) => Promise<Field>
   deleteField: (fieldId: string) => Promise<void>
   setDemoScenario: (scenario: DemoScenario) => void
   resetDemoFields: () => void
@@ -61,6 +67,16 @@ function readScenario(): DemoScenario {
   return defaultDemoScenario
 }
 
+function readReadAlerts(): string[] {
+  try {
+    const raw = window.localStorage.getItem(ALERTS_READ_KEY)
+    const parsed = raw ? (JSON.parse(raw) as unknown) : []
+    return Array.isArray(parsed) ? parsed.filter((item): item is string => typeof item === 'string') : []
+  } catch {
+    return []
+  }
+}
+
 export function AppDataProvider({ children }: { children: ReactNode }) {
   const isDemo = dataAdapter.isDemo
   const [fields, setFields] = useState<Field[]>([])
@@ -73,11 +89,23 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
   const [error, setError] = useState<string | null>(null)
   const [demoScenario, setDemoScenarioState] = useState<DemoScenario>(readScenario)
   const [revision, setRevision] = useState(0)
+  const [readRevision, setReadRevision] = useState(0)
 
   const refresh = useCallback(() => setRevision((value) => value + 1), [])
 
+  const markAlertsRead = useCallback((alertIds: string[]) => {
+    if (alertIds.length === 0) return
+    try {
+      const merged = Array.from(new Set([...readReadAlerts(), ...alertIds])).slice(-200)
+      window.localStorage.setItem(ALERTS_READ_KEY, JSON.stringify(merged))
+    } catch {
+      // Read state is a convenience; alerts still work without storage.
+    }
+    setReadRevision((value) => value + 1)
+  }, [])
+
   const selectField = useCallback((fieldId: string) => {
-    setSelectedFieldId(fieldId)
+    setSelectedFieldId((current) => (current === fieldId ? current : fieldId))
     try {
       window.localStorage.setItem(SELECTED_KEY, fieldId)
     } catch {
@@ -97,7 +125,9 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
   const resetDemoFields = useCallback(() => {
     try {
       window.localStorage.removeItem('fg.demo.fields.v1')
+      window.localStorage.removeItem(DEMO_ALERT_STATE_KEY)
       window.localStorage.removeItem('fg.api.fieldLabels.v1')
+      window.localStorage.removeItem(ALERTS_READ_KEY)
       window.localStorage.removeItem(SELECTED_KEY)
     } catch {
       // Ignore storage errors.
@@ -114,6 +144,15 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
       return field
     },
     [refresh, selectField],
+  )
+
+  const updateField = useCallback(
+    async (fieldId: string, update: FieldUpdate) => {
+      const field = await dataAdapter.updateField(fieldId, update)
+      refresh()
+      return field
+    },
+    [refresh],
   )
 
   const deleteField = useCallback(
@@ -150,8 +189,18 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
           if (first) selectField(first)
           else setSelectedFieldId(null)
         }
-        const feed = await dataAdapter.listAlerts(nextFields, demoScenario)
-        if (!cancelled) setAlerts(feed)
+        try {
+          const feed = await dataAdapter.listAlerts(nextFields, demoScenario)
+          if (!cancelled) setAlerts(feed)
+        } catch (alertError) {
+          if (!cancelled) {
+            // Never show stale or guessed alerts when the alert service fails.
+            setAlerts({ available: false, alerts: [] })
+            setError(
+              alertError instanceof Error ? alertError.message : 'Could not load alerts.',
+            )
+          }
+        }
       })
       .catch((err: unknown) => {
         if (!cancelled) {
@@ -171,16 +220,15 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
     [fields, selectedFieldId],
   )
 
-  // Load forecast and risk for the selected field.
+  // Load forecast and risk for the selected field. Clear old field data first so switching
+  // fields never shows stale numbers from the previous field.
   useEffect(() => {
     let cancelled = false
-    if (!selectedField) {
-      // Clear data when no field is selected.
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      setForecast(null)
-      setEvaluation(null)
-      return
-    }
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setForecast(null)
+    setEvaluation(null)
+    setLoadingFieldData(false)
+    if (!selectedField) return
     setLoadingFieldData(true)
     setError(null)
     const scenario = isDemo ? demoScenario : undefined
@@ -193,6 +241,8 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
           nextForecast,
           selectedField.crop,
           selectedField.stage,
+          false,
+          selectedField.field_id,
         )
         if (!cancelled) setEvaluation(nextEvaluation)
       })
@@ -211,6 +261,15 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
     }
   }, [selectedField, demoScenario, isDemo, revision])
 
+  const unreadCount = useMemo(() => {
+    void readRevision // recompute when alerts are marked read
+    if (!alerts.available) return 0
+    const read = new Set(readReadAlerts())
+    return alerts.alerts.filter(
+      (alert) => alert.acknowledgement === 'awaiting' && !read.has(alert.id),
+    ).length
+  }, [alerts, readRevision])
+
   const value = useMemo<AppDataValue>(
     () => ({
       mode: dataAdapter.mode,
@@ -225,9 +284,12 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
       loadingFieldData,
       error,
       demoScenario,
+      unreadCount,
+      markAlertsRead,
       selectField,
       refresh,
       addField,
+      updateField,
       deleteField,
       setDemoScenario,
       resetDemoFields,
@@ -244,9 +306,12 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
       loadingFieldData,
       error,
       demoScenario,
+      unreadCount,
+      markAlertsRead,
       selectField,
       refresh,
       addField,
+      updateField,
       deleteField,
       setDemoScenario,
       resetDemoFields,
@@ -261,4 +326,3 @@ export function useAppData(): AppDataValue {
   if (!context) throw new Error('useAppData must be used inside AppDataProvider')
   return context
 }
-

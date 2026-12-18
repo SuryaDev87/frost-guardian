@@ -62,7 +62,7 @@ function DemoBanner() {
 
 export function AppShell() {
   const { t } = useI18n()
-  const { isDemo } = useAppData()
+  const { isDemo, unreadCount } = useAppData()
   const location = useLocation()
 
   return (
@@ -97,6 +97,14 @@ export function AppShell() {
                   className="shrink-0 transition-transform duration-200 group-hover:scale-110"
                 />
                 <span>{t(item.key)}</span>
+                {item.to === '/alerts' && unreadCount > 0 ? (
+                  <span
+                    aria-label={`${unreadCount} unread alerts`}
+                    className="ml-0.5 inline-flex min-w-5 items-center justify-center rounded-full bg-[#dc2626] px-1.5 py-0.5 text-[10px] font-bold leading-none text-white"
+                  >
+                    {unreadCount}
+                  </span>
+                ) : null}
               </NavLink>
             ))}
           </nav>
@@ -157,11 +165,19 @@ export function AppShell() {
               {({ isActive }) => (
                 <>
                   <span
-                    className={`flex h-7 w-12 items-center justify-center rounded-full transition-all duration-200 ${
+                    className={`relative flex h-7 w-12 items-center justify-center rounded-full transition-all duration-200 ${
                       isActive ? 'bg-forest-100 scale-105' : ''
                     }`}
                   >
                     <item.icon size={19} aria-hidden="true" />
+                    {item.to === '/alerts' && unreadCount > 0 ? (
+                      <span
+                        aria-label={`${unreadCount} unread alerts`}
+                        className="absolute -right-0.5 -top-0.5 inline-flex min-w-4 items-center justify-center rounded-full bg-[#dc2626] px-1 text-[10px] font-bold leading-4 text-white"
+                      >
+                        {unreadCount}
+                      </span>
+                    ) : null}
                   </span>
                   <span className="max-w-full truncate">{t(item.key)}</span>
                 </>

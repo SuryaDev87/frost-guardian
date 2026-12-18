@@ -30,7 +30,9 @@ def run_check(
 ) -> dict:
     """Run one frost check for a registered field and return a summary of what happened."""
     forecast = clients.get_forecast(field["lat"], field["lon"], scenario)
-    evaluation = clients.evaluate_risk(forecast, field["crop"], field["stage"], is_recheck)
+    evaluation = clients.evaluate_risk(
+        forecast, field["crop"], field["stage"], is_recheck, field_id=field["field_id"]
+    )
     risk, decision = evaluation["risk"], evaluation["decision"]
     summary = {"field_id": field["field_id"], "decision": decision, "risk": risk, "events": []}
     if decision != "alert":

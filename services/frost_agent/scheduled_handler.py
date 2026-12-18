@@ -5,7 +5,8 @@ It can also be invoked locally with SAM CLI. Flow:
   2. Fetch each forecast, evaluate risk, and save the risk evaluation.
   3. Create a duplicate-safe alert when the decision is `alert`.
   4. Process pending escalations after the reply wait period.
-  5. Continue with other fields if one field fails.
+  5. Process due field reminders (fresh forecast, deterministic risk, in-app notification).
+  6. Continue with other fields if one field fails.
 """
 
 from __future__ import annotations
@@ -14,6 +15,7 @@ import json
 from datetime import UTC, datetime
 
 from . import clients
+from .reminders import process_due_reminders
 
 
 def _iso(now_fn=None) -> str:
@@ -34,7 +36,9 @@ def run_scheduled_check(
         event = {"field_id": field_id, "phase": phase, "timestamp": _iso(now_fn)}
         try:
             forecast = clients.get_forecast(field["lat"], field["lon"], scenario)
-            evaluation = clients.evaluate_risk(forecast, field["crop"], field["stage"], is_recheck)
+            evaluation = clients.evaluate_risk(
+                forecast, field["crop"], field["stage"], is_recheck, field_id=field_id
+            )
             risk, decision = evaluation["risk"], evaluation["decision"]
             clients.save_risk_evaluation(
                 field_id,
@@ -59,6 +63,7 @@ def run_scheduled_check(
             events.append(event)
 
     events.extend(process_pending_escalations(now_fn=now_fn))
+    events.extend(process_due_reminders(scenario=scenario, now_fn=now_fn))
     return events
 
 
@@ -79,7 +84,7 @@ def process_pending_escalations(now_fn=None) -> list[dict]:
     for alert in alerts:
         if alert.get("acknowledgement_status") == "acknowledged":
             continue
-        if alert.get("delivery_status") not in ("delivered", "queued"):
+        if alert.get("delivery_status") not in ("delivered", "sent", "queued"):
             continue
         if alert.get("escalation_status") in ("sent", "sending", "cancelled", "blocked"):
             continue
@@ -110,13 +115,35 @@ def process_pending_escalations(now_fn=None) -> list[dict]:
     return events
 
 
+def _dev_endpoints_enabled() -> bool:
+    import os
+
+    raw = os.getenv("FG_ENABLE_DEV_ENDPOINTS")
+    if raw is not None and raw.strip() != "":
+        return raw.strip().lower() in ("1", "true", "yes", "on")
+    if os.getenv("FG_MODE", "local").strip().lower() == "cloud":
+        return False
+    return not bool(os.getenv("FG_STATE_TABLE"))
+
+
 def lambda_handler(event=None, context=None):
     event = event if isinstance(event, dict) else {}
     phase = str(event.get("phase") or "evening")
     scenario = event.get("scenario") or None
     if scenario is not None:
         scenario = str(scenario)
-    events = run_scheduled_check(scenario=scenario, phase=phase)
+    if event.get("reminders_only"):
+        if not _dev_endpoints_enabled():
+            return {
+                "statusCode": 403,
+                "headers": {"Content-Type": "application/json"},
+                "body": json.dumps(
+                    {"error": "dev reminder trigger is disabled in this environment"}
+                ),
+            }
+        events = process_due_reminders(scenario=scenario, force=bool(event.get("force")))
+    else:
+        events = run_scheduled_check(scenario=scenario, phase=phase)
     return {
         "statusCode": 200,
         "headers": {"Content-Type": "application/json"},

@@ -11,6 +11,8 @@ Set FG_FIELDS_TABLE / FG_STATE_TABLE with a LocalStack endpoint to use DynamoDB 
 from __future__ import annotations
 
 import json
+import logging
+import os
 import re
 import sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -20,14 +22,19 @@ from urllib.parse import parse_qs, urlparse
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "services"))
 
+from frost_agent.env import load_env_file  # noqa: E402
+
+load_env_file(ROOT / ".env")
+
 from field_registry import handler as fields_handler  # noqa: E402
 from forecast import handler as forecast_handler  # noqa: E402
+from frost_agent import explain as explain_handler  # noqa: E402
 from frost_agent import scheduled_handler  # noqa: E402
 from notifier import handler as notifier_handler  # noqa: E402
 from risk_engine import handler as risk_handler  # noqa: E402
 
 HOST = "127.0.0.1"
-PORT = 3000
+PORT = int(os.getenv("FG_LOCAL_API_PORT", "3000"))
 
 
 def dispatch(method: str, path: str, query: dict, body: bytes) -> tuple[int, object]:
@@ -76,9 +83,36 @@ def dispatch(method: str, path: str, query: dict, body: bytes) -> tuple[int, obj
     elif path in ("/notify/alert", "/notify/escalation"):
         route_key = f"{method} {path}"
         target = notifier_handler
+    elif path == "/reminders":
+        route_key = f"{method} /reminders"
+        target = notifier_handler
+    elif re.fullmatch(r"/reminders/[A-Za-z0-9_-]+", path):
+        path_params = {"reminder_id": path.rsplit("/", 1)[-1]}
+        route_key = f"{method} /reminders/{{reminder_id}}"
+        target = notifier_handler
+    elif re.fullmatch(r"/reminders/[A-Za-z0-9_-]+/complete", path):
+        path_params = {"reminder_id": path.split("/")[2]}
+        route_key = f"{method} /reminders/{{reminder_id}}/complete"
+        target = notifier_handler
+    elif path == "/notifications":
+        route_key = f"{method} /notifications"
+        target = notifier_handler
+    elif path == "/notifications/test":
+        route_key = f"{method} /notifications/test"
+        target = notifier_handler
+    elif re.fullmatch(r"/notifications/[A-Za-z0-9_-]+/ack", path):
+        path_params = {"notification_id": path.split("/")[2]}
+        route_key = f"{method} /notifications/{{notification_id}}/ack"
+        target = notifier_handler
     elif path == "/scheduled/run":
         route_key = f"{method} /scheduled/run"
         target = scheduled_handler
+    elif path == "/scheduled/reminders":
+        route_key = f"{method} /scheduled/reminders"
+        target = scheduled_handler
+    elif path == "/explain":
+        route_key = f"{method} /explain"
+        target = explain_handler
     else:
         return 404, {"error": "not found"}
 
@@ -88,10 +122,39 @@ def dispatch(method: str, path: str, query: dict, body: bytes) -> tuple[int, obj
         return 405, {"error": "method not allowed"}
     if target is risk_handler and method != "POST":
         return 405, {"error": "method not allowed"}
-    if target is scheduled_handler:
+    if target is notifier_handler:
+        allowed = {
+            "GET /alerts",
+            "POST /alerts",
+            "GET /alerts/{alert_id}",
+            "POST /alerts/{alert_id}/ack",
+            "POST /alerts/{alert_id}/escalate",
+            "POST /risk-evaluations",
+            "GET /risk-evaluations/{field_id}",
+            "POST /notify/alert",
+            "POST /notify/escalation",
+            "GET /reminders",
+            "POST /reminders",
+            "DELETE /reminders/{reminder_id}",
+            "POST /reminders/{reminder_id}/complete",
+            "GET /notifications",
+            "POST /notifications",
+            "POST /notifications/test",
+            "POST /notifications/{notification_id}/ack",
+        }
+        if route_key not in allowed:
+            return 405, {"error": "method not allowed"}
+    if target is explain_handler:
         if method != "POST":
             return 405, {"error": "method not allowed"}
-        response = scheduled_handler.lambda_handler(json.loads(text_body) if text_body else {})
+        response = explain_handler.lambda_handler({"body": text_body or "{}"})
+    elif target is scheduled_handler:
+        if method != "POST":
+            return 405, {"error": "method not allowed"}
+        scheduled_event = json.loads(text_body) if text_body else {}
+        if path == "/scheduled/reminders":
+            scheduled_event = {**scheduled_event, "reminders_only": True}
+        response = scheduled_handler.lambda_handler(scheduled_event)
     else:
         event = {
             "routeKey": route_key,
@@ -125,6 +188,7 @@ class Handler(BaseHTTPRequestHandler):
         try:
             status, payload = dispatch(method, parsed.path, query, body)
         except Exception:
+            logging.getLogger(__name__).exception("Unhandled local API error")
             status, payload = 500, {"error": "internal server error"}
         encoded = json.dumps(payload, ensure_ascii=False).encode("utf-8")
         self.send_response(status)
@@ -160,6 +224,9 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def main() -> None:
+    logging.basicConfig(
+        level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s"
+    )
     server = ThreadingHTTPServer((HOST, PORT), Handler)
     print(f"Frost Guardian local API listening on http://{HOST}:{PORT}")
     try:

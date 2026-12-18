@@ -1,5 +1,5 @@
 import { HeartHandshake, Phone, Save, Users } from 'lucide-react'
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { useI18n } from '../i18n'
 import { useAppData } from '../state/AppDataContext'
@@ -14,20 +14,43 @@ import {
 } from '../components/ui'
 import { ackKey, escalationKey } from '../lib/labels'
 import { readContacts, readPrefs, writeContacts, writePrefs, type NotificationPrefs } from '../lib/prefs'
-import { dataAdapter } from '../services/adapter'
 
 export function FamilyPage() {
   const { t } = useI18n()
-  const { selectedField, fields, loadingFields, isDemo, alerts, refresh } = useAppData()
+  const {
+    selectedField,
+    selectedFieldId,
+    fields,
+    loadingFields,
+    isDemo,
+    alerts,
+    updateField,
+  } = useAppData()
   const [phone, setPhone] = useState(() => {
     if (!selectedField) return ''
     return readContacts()[selectedField.field_id]?.phone ?? selectedField.contact_phone ?? ''
   })
+  const [childPhone, setChildPhone] = useState(() => selectedField?.child_phone ?? '')
+  const [consent, setConsent] = useState(() => Boolean(selectedField?.whatsapp_consent))
   const [saved, setSaved] = useState(false)
   const [phoneError, setPhoneError] = useState<string | null>(null)
   const [savingPhone, setSavingPhone] = useState(false)
   const [prefs, setPrefs] = useState<NotificationPrefs>(readPrefs)
   const [prefsSaved, setPrefsSaved] = useState(false)
+
+  // Load the selected field's contacts only when the field id changes, never on refresh
+  // or while the user is editing.
+  useEffect(() => {
+    const active = fields.find((item) => item.field_id === selectedFieldId)
+    if (!active) return
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setPhone(readContacts()[active.field_id]?.phone ?? active.contact_phone ?? '')
+    setChildPhone(active.child_phone ?? '')
+    setConsent(Boolean(active.whatsapp_consent))
+    setPhoneError(null)
+    setSaved(false)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedFieldId])
 
   if (loadingFields) return <LoadingBlock label={t('common.loading')} />
 
@@ -52,13 +75,14 @@ export function FamilyPage() {
     setSavingPhone(true)
     setPhoneError(null)
     try {
-      await dataAdapter.updateField(selectedField.field_id, {
+      await updateField(selectedField.field_id, {
         contact_phone: phone.trim(),
+        child_phone: childPhone.trim(),
+        whatsapp_consent: consent,
       })
       const contacts = readContacts()
       contacts[selectedField.field_id] = { phone: phone.trim() }
       writeContacts(contacts)
-      refresh()
       setSaved(true)
       window.setTimeout(() => setSaved(false), 2500)
     } catch (err) {
@@ -93,14 +117,17 @@ export function FamilyPage() {
               <dt className="text-xs font-semibold text-muted">{t('family.parent')}</dt>
               <dd className="mt-0.5 text-base font-bold">{selectedField.parent_name}</dd>
               <dd className="text-xs text-muted">
-                {t('family.telegram')}: {selectedField.parent_chat_id || t('family.telegramNone')}
+                {t('family.whatsapp')}:{' '}
+                {selectedField.whatsapp_consent
+                  ? t('family.whatsappOn')
+                  : t('family.whatsappOff')}
               </dd>
             </div>
             <div className="border-t border-cream-300 pt-4">
               <dt className="text-xs font-semibold text-muted">{t('family.child')}</dt>
               <dd className="mt-0.5 text-base font-bold">{selectedField.child_name}</dd>
               <dd className="text-xs text-muted">
-                {t('family.telegram')}: {selectedField.child_chat_id || t('family.telegramNone')}
+                {t('family.childPhone')}: {selectedField.child_phone || t('family.telegramNone')}
               </dd>
             </div>
             <div className="border-t border-cream-300 pt-4">
@@ -116,20 +143,33 @@ export function FamilyPage() {
             <label className="fg-label" htmlFor="family-phone">
               {t('family.phoneEdit')}
             </label>
-            <div className="flex flex-col gap-2 sm:flex-row">
-              <input
-                id="family-phone"
-                className="fg-input"
-                inputMode="tel"
-                value={phone}
-                onChange={(event) => setPhone(event.target.value)}
+            <input
+              id="family-phone"
+              className="fg-input"
+              inputMode="tel"
+              value={phone}
+              onChange={(event) => setPhone(event.target.value)}
+            />
+            <label className="fg-label mt-3 block" htmlFor="family-child-phone">
+              {t('family.childPhone')}
+            </label>
+            <input
+              id="family-child-phone"
+              className="fg-input"
+              inputMode="tel"
+              value={childPhone}
+              onChange={(event) => setChildPhone(event.target.value)}
+            />
+            <div className="mt-2">
+              <Checkbox
+                label={t('family.whatsappConsent')}
+                hint={t('family.whatsappNote')}
+                checked={consent}
+                onChange={setConsent}
               />
-              <Button
-                type="submit"
-                variant="secondary"
-                className="shrink-0"
-                disabled={savingPhone}
-              >
+            </div>
+            <div className="mt-4">
+              <Button type="submit" variant="secondary" disabled={savingPhone}>
                 <Save size={16} aria-hidden="true" />
                 {t('common.save')}
               </Button>

@@ -22,10 +22,23 @@ export const dataAdapter: DataAdapter = {
   updateField: (fieldId, update) => resolveAdapter().updateField(fieldId, update),
   deleteField: (fieldId) => resolveAdapter().deleteField(fieldId),
   acknowledgeAlert: (alertId) => resolveAdapter().acknowledgeAlert(alertId),
+  escalateAlert: (alertId) => resolveAdapter().escalateAlert(alertId),
+  explainRisk: (fieldId, language, question) =>
+    resolveAdapter().explainRisk(fieldId, language, question),
   getForecast: (field, scenario) => resolveAdapter().getForecast(field, scenario),
-  evaluateRisk: (forecast, crop, stage, isRecheck) =>
-    resolveAdapter().evaluateRisk(forecast, crop, stage, isRecheck),
+  evaluateRisk: (forecast, crop, stage, isRecheck, fieldId) =>
+    resolveAdapter().evaluateRisk(forecast, crop, stage, isRecheck, fieldId),
   listAlerts: (fields, scenario) => resolveAdapter().listAlerts(fields, scenario),
+  listReminders: (fieldId) => resolveAdapter().listReminders(fieldId),
+  createReminder: (fieldId, intervalHours) =>
+    resolveAdapter().createReminder(fieldId, intervalHours),
+  cancelReminder: (reminderId) => resolveAdapter().cancelReminder(reminderId),
+  listNotifications: (fieldId) => resolveAdapter().listNotifications(fieldId),
+  sendTestNotification: (fieldId, fieldName) =>
+    resolveAdapter().sendTestNotification(fieldId, fieldName),
+  acknowledgeNotification: (notificationId) =>
+    resolveAdapter().acknowledgeNotification(notificationId),
+  runDueReminders: () => resolveAdapter().runDueReminders(),
 }
 
 const envScenario = (import.meta.env.VITE_FG_DEMO_SCENARIO ?? '').trim().toLowerCase()

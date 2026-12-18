@@ -110,11 +110,41 @@ python -m frost_agent.cli agent <field_id> --scenario frost
 committed. Usage is subject to Google's free-tier limits and billing policies. API usage is
 not guaranteed to be free.
 
+AI explanations in the UI: the connected-mode field detail page has an **Explain with AI**
+button. It calls `POST /explain` on `scripts/local_api.py`, which asks the Strands agent to
+explain the saved deterministic evaluation. If the model is missing, quota is exhausted or
+the call fails, the endpoint returns 503 and the UI shows a clear error while the
+deterministic risk result stays visible. `/explain` is not routed in `infra/template.yaml`
+yet because the Strands package is not bundled in the SAM template.
+
 Tested: a manual integration test succeeded on 2026-12-17 with `FG_MODEL_PROVIDER=gemini`,
 `FG_MODEL_ID=gemini-3.5-flash-lite`, field `8ef1a744`, and `--scenario frost`. All four tools
 were invoked. The automated tests use a mocked Gemini model and make no real API calls.
 
-## 5. Optional: real Telegram messages
+## 5. Optional: WhatsApp messages (official Meta Cloud API)
+
+WhatsApp is the intended farmer-facing channel. Telegram below is only a legacy
+development adapter.
+
+1. Create a Meta developer app with the WhatsApp product and a WhatsApp Business phone
+   number. This is an external account step and may involve Meta pricing after the free
+   test allowance. Do not enable billing without approval.
+2. Copy `.env.example` to `.env` and set these **backend-only** variables:
+   `FG_NOTIFY_CHANNEL=whatsapp`, `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`.
+   Optional: `WHATSAPP_TEMPLATE_NAME` and `WHATSAPP_TEMPLATE_LANG` for an approved template
+   whose body has one variable `{{1}}`.
+3. In the app, open a field and tick **Allow WhatsApp messages** (`whatsapp_consent=true`).
+   Add the farmer's phone number and the family phone number with country code (+91...).
+4. Never put WhatsApp credentials in `frontend/.env` or frontend code.
+
+Status honesty: WhatsApp returns a message id, which is stored and shown as `sent`
+(provider accepted). `delivered` needs a webhook receipt, which is not built. Live WhatsApp
+delivery has **not** been verified because official credentials were not available; the
+provider is covered by mocked tests (success, consent, missing config, rate limit, template).
+
+## 5b. Optional (legacy): Telegram messages
+
+Telegram is kept only as an optional development adapter, not the production channel.
 
 1. In Telegram, talk to **@BotFather**, send `/newbot`, copy the token.
 2. Copy `.env.example` to `.env` and set `TELEGRAM_BOT_TOKEN` and `FG_NOTIFY_CHANNEL=telegram`.
@@ -160,6 +190,27 @@ cd C:\Projects\frost-guardian
 Use `outbox` channel (default) to get simulated `.local/outbox/*.json` files. They are marked
 `simulated=true` and `queued`; they are not real messages. Connected mode does not fall back to
 fake weather when the forecast provider fails.
+
+Field reminders: open a field and press **Remind me** (1, 6, 12, 24, 48 hours or 1 week). The
+local API and CLI automatically load backend settings from the repo-root `.env`. To test a
+reminder immediately without waiting, use **Settings -> Notification testing -> Run due
+reminders now (dev)** or run:
+
+```powershell
+.venv\Scripts\python.exe -m frost_agent.cli reminders --force --scenario frost
+```
+
+Or call `POST http://127.0.0.1:3000/scheduled/reminders` with `{"force":true}`. `--force` /
+`force` is a local development option guarded by the dev-endpoint check. Without it, only
+reminders whose UTC `due_at` is at or before now run. Notification history is shown in the field
+page and in **Settings -> Notification testing** (also `GET /notifications`). Local outbox is
+simulated; in-app notifications are `delivery_status=in_app` (stored in the app inbox).
+
+The repo-root `.env` is also read by `python -m frost_agent.cli` and `scripts/local_api.py`.
+Existing environment variables take priority. For Gemini, set `FG_MODEL_PROVIDER=gemini` and
+`GEMINI_API_KEY` in `.env` or PowerShell; for Ollama, install the Ollama extra
+(`pip install -e ".[ollama]"`) and run a model. A missing provider extra or key now returns a
+clear message instead of a bare `ModuleNotFoundError`.
 
 ### Option B: LocalStack DynamoDB and SAM CLI (optional, local emulation)
 

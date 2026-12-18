@@ -11,6 +11,12 @@ const CROP_KEYS: Record<string, TranslationKey> = {
   mustard: 'crop.mustard',
   potato: 'crop.potato',
   wheat: 'crop.wheat',
+  tomato: 'crop.tomato',
+  peas: 'crop.peas',
+  chickpea: 'crop.chickpea',
+  barley: 'crop.barley',
+  lentil: 'crop.lentil',
+  onion: 'crop.onion',
 }
 
 const STAGE_KEYS: Record<string, TranslationKey> = {
@@ -21,6 +27,8 @@ const STAGE_KEYS: Record<string, TranslationKey> = {
   tuber_bulking: 'stage.tuber_bulking',
   tillering: 'stage.tillering',
   grain_filling: 'stage.grain_filling',
+  fruiting: 'stage.fruiting',
+  bulb_development: 'stage.bulb_development',
 }
 
 export function cropLabel(
@@ -48,6 +56,7 @@ export function severityKey(severity: 'critical' | 'warning' | 'info'): Translat
 export function deliveryKey(state: DeliveryState): TranslationKey {
   if (state === 'simulated_outbox') return 'alerts.delivery.simulated_outbox'
   if (state === 'queued') return 'alerts.delivery.queued'
+  if (state === 'sent') return 'alerts.delivery.sent'
   if (state === 'delivered') return 'alerts.delivery.delivered'
   if (state === 'failed') return 'alerts.delivery.failed'
   if (state === 'pending') return 'alerts.delivery.pending'
@@ -73,9 +82,10 @@ export function escalationKey(state: EscalationState): TranslationKey {
 
 export function riskTone(
   level: RiskLevel,
-): 'green' | 'amber' | 'red' {
+): 'green' | 'amber' | 'red' | 'neutral' {
   if (level === 'warning') return 'red'
   if (level === 'watch') return 'amber'
+  if (level === 'unknown') return 'neutral'
   return 'green'
 }
 

@@ -9,6 +9,7 @@ import {
   Button,
   buttonStyles,
   Card,
+  Checkbox,
   EmptyState,
   ErrorNotice,
   LoadingBlock,
@@ -35,7 +36,8 @@ interface FormState {
   parent_name: string
   child_name: string
   contact_phone: string
-  child_chat_id: string
+  child_phone: string
+  whatsapp_consent: boolean
 }
 
 const initialForm: FormState = {
@@ -48,7 +50,8 @@ const initialForm: FormState = {
   parent_name: '',
   child_name: '',
   contact_phone: '',
-  child_chat_id: '',
+  child_phone: '',
+  whatsapp_consent: false,
 }
 
 type FormErrors = Partial<Record<keyof FormState, string>>
@@ -84,7 +87,13 @@ export function FieldsPage() {
       fields.map(async (field) => {
         try {
           const forecast = await dataAdapter.getForecast(field, scenario)
-          const evaluation = await dataAdapter.evaluateRisk(forecast, field.crop, field.stage)
+          const evaluation = await dataAdapter.evaluateRisk(
+            forecast,
+            field.crop,
+            field.stage,
+            false,
+            field.field_id,
+          )
           return [field.field_id, riskLevelFromDecision(evaluation.decision)] as const
         } catch {
           return null
@@ -148,7 +157,8 @@ export function FieldsPage() {
       lon,
       location_name: resolvedName,
       contact_phone: form.contact_phone.trim() || undefined,
-      child_chat_id: form.child_chat_id.trim() || undefined,
+      child_phone: form.child_phone.trim() || undefined,
+      whatsapp_consent: form.whatsapp_consent,
     }
     try {
       const created = await addField(input)
@@ -583,20 +593,29 @@ export function FieldsPage() {
                     </p>
                   </div>
                   <div>
-                    <label className="fg-label" htmlFor="field-telegram">
-                      {t('fields.formTelegram')}
+                    <label className="fg-label" htmlFor="field-child-phone">
+                      {t('fields.formChildPhone')}
                     </label>
                     <input
-                      id="field-telegram"
+                      id="field-child-phone"
                       className="fg-input"
-                      value={form.child_chat_id}
-                      onChange={(event) => updateField('child_chat_id', event.target.value)}
-                      aria-describedby="field-telegram-help"
+                      inputMode="tel"
+                      value={form.child_phone}
+                      onChange={(event) => updateField('child_phone', event.target.value)}
+                      aria-describedby="field-child-phone-help"
                     />
-                    <p id="field-telegram-help" className="fg-help">
-                      {t('fields.formTelegramHelp')}
+                    <p id="field-child-phone-help" className="fg-help">
+                      {t('fields.formChildPhoneHelp')}
                     </p>
                   </div>
+                </div>
+                <div className="mt-2">
+                  <Checkbox
+                    label={t('fields.formWhatsappConsent')}
+                    hint={t('fields.formWhatsappConsentHelp')}
+                    checked={form.whatsapp_consent}
+                    onChange={(value) => updateField('whatsapp_consent', value)}
+                  />
                 </div>
               </div>
             </div>

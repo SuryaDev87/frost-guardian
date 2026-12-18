@@ -11,6 +11,10 @@ import type {
   FieldInput,
   FieldUpdate,
   Forecast,
+  NotificationFeed,
+  NotificationRecord,
+  Reminder,
+  ReminderRunResult,
 } from './types'
 
 /**
@@ -91,6 +95,7 @@ function writeLabels(labels: LocalLabels) {
 interface BackendField {
   field_id: string
   name?: string
+  location_name?: string
   child_name: string
   parent_name: string
   crop: string
@@ -101,6 +106,8 @@ interface BackendField {
   parent_chat_id?: string
   child_chat_id?: string
   contact_phone?: string
+  child_phone?: string
+  whatsapp_consent?: boolean
 }
 
 function titleCase(value: string): string {
@@ -113,7 +120,7 @@ function withLabel(field: BackendField, labels: LocalLabels): Field {
     ...field,
     name: field.name ?? local.name ?? `${titleCase(field.crop)} field`,
     contact_phone: field.contact_phone ?? local.contact_phone,
-    location_name: local.location_name,
+    location_name: field.location_name ?? local.location_name,
   }
 }
 
@@ -134,13 +141,75 @@ interface BackendAlert {
 }
 
 function mapDelivery(raw: BackendAlert): DeliveryState {
+  if (raw.delivery_status === 'in_app') return 'in_app'
   if (raw.delivery_status === 'queued') return 'queued'
+  if (raw.delivery_status === 'sent') return 'sent'
   if (raw.simulated || raw.channel === 'outbox') return 'simulated_outbox'
   if (raw.delivery_status === 'delivered') return 'delivered'
   if (raw.delivery_status === 'failed') return 'failed'
   if (raw.delivery_status === 'pending') return 'pending'
   if (raw.delivery_status === 'not_sent') return 'not_sent'
   return 'unknown'
+}
+
+interface BackendNotification {
+  id: string
+  field_id?: string | null
+  field_name?: string | null
+  type: string
+  title?: string
+  message?: string
+  risk_level?: string | null
+  decision?: string | null
+  recommendation?: string | null
+  alert_id?: string | null
+  created_at: string
+  acknowledgement_status?: string | null
+  acknowledged_at?: string | null
+  channel?: string | null
+  delivery_status?: string | null
+  simulated?: boolean
+  source?: string
+  in_app?: boolean
+}
+
+function mapNotification(raw: BackendNotification): NotificationRecord {
+  const delivery = mapDelivery({
+    id: raw.id,
+    field_id: raw.field_id ?? '',
+    created_at: raw.created_at,
+    decision: 'alert',
+    channel: raw.channel,
+    delivery_status: raw.delivery_status ?? undefined,
+    simulated: raw.simulated,
+  })
+  return {
+    id: raw.id,
+    field_id: raw.field_id,
+    field_name: raw.field_name,
+    type: raw.type,
+    title: raw.title ?? raw.type,
+    message: raw.message ?? '',
+    risk_level: raw.risk_level,
+    decision: raw.decision,
+    recommendation: raw.recommendation,
+    alert_id: raw.alert_id,
+    created_at: raw.created_at,
+    acknowledgement_status: raw.acknowledgement_status,
+    acknowledged_at: raw.acknowledged_at,
+    channel: raw.channel,
+    delivery_status: raw.delivery_status,
+    simulated: raw.simulated,
+    source: raw.source,
+    in_app: raw.in_app,
+    delivery,
+    acknowledgement:
+      raw.acknowledgement_status === 'acknowledged'
+        ? 'confirmed'
+        : raw.acknowledgement_status === 'pending'
+          ? 'awaiting'
+          : 'unknown',
+  }
 }
 
 function mapAck(raw: BackendAlert): AckState {
@@ -164,9 +233,11 @@ function mapAlert(raw: BackendAlert): AlertRecord {
   const channel =
     raw.channel === 'outbox'
       ? 'Local outbox (simulated)'
-      : raw.channel === 'telegram'
-        ? 'Telegram'
-        : (raw.channel ?? 'Not sent yet')
+      : raw.channel === 'whatsapp'
+        ? 'WhatsApp'
+        : raw.channel === 'telegram'
+          ? 'Telegram (legacy)'
+          : (raw.channel ?? 'Not sent yet')
   return {
     id: raw.id,
     field_id: raw.field_id,
@@ -214,7 +285,12 @@ export const apiAdapter: DataAdapter = {
       lat: input.lat,
       lon: input.lon,
       language: 'hi',
+      ...(input.location_name?.trim() ? { location_name: input.location_name.trim() } : {}),
       ...(input.contact_phone?.trim() ? { contact_phone: input.contact_phone.trim() } : {}),
+      ...(input.child_phone?.trim() ? { child_phone: input.child_phone.trim() } : {}),
+      ...(input.whatsapp_consent !== undefined
+        ? { whatsapp_consent: input.whatsapp_consent }
+        : {}),
       ...(input.child_chat_id ? { child_chat_id: input.child_chat_id } : {}),
     }
     const created = await request<BackendField>('/fields', {
@@ -232,7 +308,7 @@ export const apiAdapter: DataAdapter = {
   },
 
   async updateField(fieldId: string, update: FieldUpdate) {
-    const payload: Record<string, string | number> = {}
+    const payload: Record<string, string | number | boolean> = {}
     if (update.name !== undefined) payload.name = update.name.trim()
     if (update.parent_name !== undefined) payload.parent_name = update.parent_name.trim()
     if (update.child_name !== undefined) payload.child_name = update.child_name.trim()
@@ -240,7 +316,10 @@ export const apiAdapter: DataAdapter = {
     if (update.stage !== undefined) payload.stage = update.stage
     if (update.lat !== undefined) payload.lat = update.lat
     if (update.lon !== undefined) payload.lon = update.lon
+    if (update.location_name !== undefined) payload.location_name = update.location_name.trim()
     if (update.contact_phone !== undefined) payload.contact_phone = update.contact_phone.trim()
+    if (update.child_phone !== undefined) payload.child_phone = update.child_phone.trim()
+    if (update.whatsapp_consent !== undefined) payload.whatsapp_consent = update.whatsapp_consent
     if (update.parent_chat_id !== undefined) payload.parent_chat_id = update.parent_chat_id.trim()
     if (update.child_chat_id !== undefined) payload.child_chat_id = update.child_chat_id.trim()
     const updated = await request<BackendField>(`/fields/${encodeURIComponent(fieldId)}`, {
@@ -276,6 +355,31 @@ export const apiAdapter: DataAdapter = {
     })
   },
 
+  async escalateAlert(alertId: string) {
+    await request(`/alerts/${encodeURIComponent(alertId)}/escalate`, {
+      method: 'POST',
+      body: JSON.stringify({}),
+    })
+  },
+
+  async explainRisk(fieldId: string, language: string, question = '') {
+    const result = await request<{
+      field_id: string
+      language: string
+      ai_generated: boolean
+      model_provider: string
+      explanation: string
+      source: string
+    }>('/explain', {
+      method: 'POST',
+      body: JSON.stringify({ field_id: fieldId, language, question }),
+    })
+    if (!result || typeof result.explanation !== 'string') {
+      throw new ApiError('The AI explanation service returned an unexpected response.')
+    }
+    return result
+  },
+
   async getForecast(field, scenario?: DemoScenario) {
     const query = scenario
       ? `scenario=${encodeURIComponent(scenario)}`
@@ -287,10 +391,16 @@ export const apiAdapter: DataAdapter = {
     return forecast
   },
 
-  async evaluateRisk(forecast, crop, stage, isRecheck = false) {
+  async evaluateRisk(forecast, crop, stage, isRecheck = false, fieldId) {
     return request<Evaluation>('/risk/evaluate', {
       method: 'POST',
-      body: JSON.stringify({ forecast, crop, stage, is_recheck: isRecheck }),
+      body: JSON.stringify({
+        forecast,
+        crop,
+        stage,
+        is_recheck: isRecheck,
+        ...(fieldId ? { field_id: fieldId } : {}),
+      }),
     })
   },
 
@@ -300,5 +410,65 @@ export const apiAdapter: DataAdapter = {
       throw new ApiError('The alert service returned an unexpected alert list.')
     }
     return { available: true, alerts: body.alerts.map(mapAlert) }
+  },
+
+  async listReminders(fieldId?: string) {
+    const query = fieldId ? `?field_id=${encodeURIComponent(fieldId)}` : ''
+    const body = await request<{ reminders?: Reminder[] }>(`/reminders${query}`)
+    return Array.isArray(body.reminders) ? body.reminders : []
+  },
+
+  async createReminder(fieldId: string, intervalHours: number) {
+    return request<Reminder>('/reminders', {
+      method: 'POST',
+      body: JSON.stringify({ field_id: fieldId, interval_hours: intervalHours }),
+    })
+  },
+
+  async cancelReminder(reminderId: string) {
+    await request(`/reminders/${encodeURIComponent(reminderId)}`, { method: 'DELETE' })
+  },
+
+  async listNotifications(fieldId?: string): Promise<NotificationFeed> {
+    const query = fieldId ? `?field_id=${encodeURIComponent(fieldId)}` : ''
+    const body = await request<{
+      notifications?: BackendNotification[]
+      count?: number
+      unread_count?: number
+    }>(`/notifications${query}`)
+    if (!body || !Array.isArray(body.notifications)) {
+      throw new ApiError('The notification service returned an unexpected list.')
+    }
+    const notifications = body.notifications.map(mapNotification)
+    return {
+      available: true,
+      notifications,
+      count: body.count ?? notifications.length,
+      unreadCount:
+        body.unread_count ??
+        notifications.filter((item) => item.acknowledgement === 'awaiting').length,
+    }
+  },
+
+  async sendTestNotification(fieldId?: string, fieldName?: string) {
+    const raw = await request<BackendNotification>('/notifications/test', {
+      method: 'POST',
+      body: JSON.stringify({ field_id: fieldId, field_name: fieldName }),
+    })
+    return mapNotification(raw)
+  },
+
+  async acknowledgeNotification(notificationId: string) {
+    await request(`/notifications/${encodeURIComponent(notificationId)}/ack`, {
+      method: 'POST',
+      body: JSON.stringify({ source: 'api' }),
+    })
+  },
+
+  async runDueReminders(): Promise<ReminderRunResult> {
+    return request<ReminderRunResult>('/scheduled/reminders', {
+      method: 'POST',
+      body: JSON.stringify({ force: true }),
+    })
   },
 }

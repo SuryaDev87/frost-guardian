@@ -43,14 +43,26 @@ def build_model():
     if provider == "gemini":
         return _build_gemini_model()
     if provider == "ollama":
-        from strands.models.ollama import OllamaModel
-
+        try:
+            from strands.models.ollama import OllamaModel
+        except ImportError as exc:
+            raise RuntimeError(
+                "The Ollama provider needs the Ollama extra. "
+                'Install it with: pip install -e ".[ollama]" '
+                "Or set FG_MODEL_PROVIDER=gemini and GEMINI_API_KEY."
+            ) from exc
         model_id = os.getenv("FG_MODEL_ID", "llama3.1")
         return OllamaModel(
             host=os.getenv("OLLAMA_HOST", "http://localhost:11434"), model_id=model_id
         )
     if provider == "bedrock":
-        from strands.models.bedrock import BedrockModel
+        try:
+            from strands.models.bedrock import BedrockModel
+        except ImportError as exc:
+            raise RuntimeError(
+                "The Bedrock provider needs the AWS extra. "
+                'Install it with: pip install -e ".[agent,aws]"'
+            ) from exc
 
         model_id = os.getenv("FG_MODEL_ID", "llama3.1")
         return BedrockModel(model_id=model_id)

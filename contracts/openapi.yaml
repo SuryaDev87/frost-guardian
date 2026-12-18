@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Frost Guardian API
-  version: 0.2.0
+  version: 0.4.0
   description: >
     HTTP contracts between services. The agent talks to these endpoints in cloud mode
     (FG_MODE=cloud); locally the same operations run in-process or through
@@ -39,9 +39,10 @@ paths:
               required: [forecast, crop, stage]
               properties:
                 forecast: { $ref: "#/components/schemas/Forecast" }
-                crop: { type: string, example: mustard }
-                stage: { type: string, example: flowering }
+                crop: { type: string, example: tomato }
+                stage: { type: string, example: fruiting }
                 is_recheck: { type: boolean, default: false }
+                field_id: { type: string }
       responses:
         "200":
           description: Risk assessment and decision
@@ -53,7 +54,10 @@ paths:
                   risk: { $ref: "#/components/schemas/Risk" }
                   decision: { type: string, enum: [alert, recheck, ignore] }
                   risk_level: { type: string, enum: [safe, watch, warning] }
+                  evaluation: { $ref: "#/components/schemas/Evaluation" }
         "400": { description: Invalid crop, stage, forecast or body }
+        "422":
+          description: Forecast has insufficient data. Never treated as safe; risk_level is insufficient.
   /fields:
     post:
       summary: Register a field (field registry)
@@ -233,33 +237,279 @@ paths:
       responses:
         "200": { description: Saved evaluation }
         "404": { description: Not found }
+  /explain:
+    post:
+      summary: AI explanation of the saved risk evaluation through the Strands agent (local API)
+      description: >
+        Exposed by scripts/local_api.py. Not routed in infra/template.yaml because the Strands
+        package is not bundled in the SAM template yet. The deterministic risk engine still
+        decides risk and alerts. Returns 503 when the model is unavailable.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [field_id]
+              properties:
+                field_id: { type: string }
+                language: { type: string, enum: [en, hi], default: en }
+                question: { type: string, maxLength: 500 }
+      responses:
+        "200":
+          description: AI explanation with ai_generated=true
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  field_id: { type: string }
+                  language: { type: string }
+                  ai_generated: { type: boolean }
+                  model_provider: { type: string }
+                  explanation: { type: string }
+                  source: { type: string }
+        "400": { description: Invalid input }
+        "404": { description: Field not found }
+        "503": { description: AI model unavailable; deterministic risk results remain available }
   /notify/alert:
     post:
-      summary: Legacy direct frost alert delivery (notifier)
+      summary: Legacy direct frost alert delivery (notifier; legacy channel)
       responses: { "200": { description: Delivery result (simulated when channel=outbox) } }
   /notify/escalation:
     post:
       summary: Legacy direct escalation delivery (notifier)
       responses: { "200": { description: Delivery result (simulated when channel=outbox) } }
+  /reminders:
+    get:
+      summary: List active field reminders (notifier)
+      parameters:
+        - { name: field_id, in: query, schema: { type: string } }
+      responses:
+        "200":
+          description: Reminders ordered by due time (UTC)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  count: { type: integer }
+                  reminders:
+                    type: array
+                    items: { $ref: "#/components/schemas/Reminder" }
+    post:
+      summary: Create or reschedule the single active reminder for a field
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [field_id, interval_hours]
+              properties:
+                field_id: { type: string }
+                interval_hours:
+                  type: integer
+                  enum: [1, 6, 12, 24, 48, 168]
+                  description: Hours until the next scheduled recheck
+      responses:
+        "201": { description: Reminder created }
+        "200": { description: Existing field reminder rescheduled (rescheduled=true) }
+        "400": { description: Invalid field_id or interval_hours }
+  /reminders/{reminder_id}:
+    delete:
+      summary: Cancel a reminder
+      parameters: [{ name: reminder_id, in: path, required: true, schema: { type: string } }]
+      responses:
+        "200": { description: Cancelled }
+        "404": { description: Reminder not found }
+  /reminders/{reminder_id}/complete:
+    post:
+      summary: Advance a reminder after a scheduled recheck (internal to the scheduler)
+      parameters: [{ name: reminder_id, in: path, required: true, schema: { type: string } }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                checked_at: { type: string, format: date-time }
+                risk_level: { type: string, nullable: true }
+                decision: { type: string, nullable: true }
+                score: { type: number, nullable: true }
+                check_status: { type: string, enum: [ok, unavailable] }
+      responses:
+        "200":
+          description: Updated reminder with next due_at (UTC)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Reminder" }
+        "404": { description: Reminder not found }
+  /notifications:
+    get:
+      summary: Unified in-app notification history with unread count (notifier)
+      parameters:
+        - { name: field_id, in: query, schema: { type: string } }
+      responses:
+        "200":
+          description: Frost alerts plus reminder and test notifications, newest first
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  count: { type: integer }
+                  unread_count: { type: integer }
+                  notifications:
+                    type: array
+                    items: { $ref: "#/components/schemas/Notification" }
+    post:
+      summary: Store an in-app reminder notification (used by the scheduler/clients)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [message]
+              properties:
+                field_id: { type: string, nullable: true }
+                field_name: { type: string, nullable: true }
+                type: { type: string, enum: [reminder, test], default: reminder }
+                title: { type: string }
+                message: { type: string }
+                risk_level: { type: string, nullable: true }
+                decision: { type: string, nullable: true }
+                recommendation: { type: string, nullable: true }
+                alert_id: { type: string, nullable: true }
+                notification_id: { type: string, description: Deterministic id for deduplication }
+      responses:
+        "201": { description: Notification stored }
+        "200": { description: Duplicate notification returned without another record }
+        "400": { description: Invalid notification }
+  /notifications/test:
+    post:
+      summary: Create a test in-app notification (development only)
+      description: >
+        Disabled unless FG_ENABLE_DEV_ENDPOINTS is true, or the process is local without a
+        DynamoDB state table. Returns 403 in production-like environments.
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                field_id: { type: string, nullable: true }
+                field_name: { type: string, nullable: true }
+                message: { type: string }
+      responses:
+        "201": { description: Test notification stored in the app inbox (in_app)
+        }
+        "403": { description: Test endpoints are disabled }
+  /notifications/{notification_id}/ack:
+    post:
+      summary: Acknowledge a frost alert (al_) or in-app notification (nt_)
+      parameters:
+        - { name: notification_id, in: path, required: true, schema: { type: string } }
+      responses:
+        "200": { description: Acknowledged record }
+        "404": { description: Notification not found }
+  /scheduled/reminders:
+    post:
+      summary: Process due reminders now (development trigger, local API)
+      description: >
+        Runs the existing scheduled handler reminder step at the current UTC time. Disabled
+        unless dev endpoints are enabled. Optional force=true (local testing only) runs active
+        reminders before their due time. EventBridge calls the same reminder step inside the
+        normal scheduled handler.
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                scenario: { type: string, enum: [frost, mild, borderline] }
+                force: { type: boolean, default: false }
+      responses:
+        "200": { description: Reminder run events and count }
+        "403": { description: Development trigger is disabled }
 components:
   schemas:
+    Reminder:
+      type: object
+      properties:
+        id: { type: string }
+        field_id: { type: string }
+        interval_hours: { type: integer, enum: [1, 6, 12, 24, 48, 168] }
+        due_at: { type: string, format: date-time, description: UTC timestamp }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+        last_checked_at: { type: string, format: date-time, nullable: true }
+        last_check_status: { type: string, nullable: true, enum: [ok, unavailable] }
+        last_risk_level: { type: string, nullable: true }
+        last_decision: { type: string, nullable: true }
+        last_score: { type: number, nullable: true }
+        rescheduled: { type: boolean }
+    Notification:
+      type: object
+      properties:
+        id: { type: string, description: "nt_... for stored notifications, al_... for frost alerts" }
+        field_id: { type: string, nullable: true }
+        field_name: { type: string, nullable: true }
+        type: { type: string, enum: [frost_alert, reminder, test] }
+        title: { type: string }
+        message: { type: string }
+        risk_level: { type: string, nullable: true }
+        decision: { type: string, nullable: true }
+        recommendation: { type: string, nullable: true }
+        alert_id: { type: string, nullable: true }
+        created_at: { type: string, format: date-time }
+        acknowledgement_status: { type: string, enum: [pending, acknowledged] }
+        acknowledged_at: { type: string, format: date-time, nullable: true }
+        channel: { type: string, nullable: true }
+        delivery_status:
+          type: string
+          enum: [in_app, pending, queued, sent, delivered, failed]
+          description: >
+            in_app means stored in the in-app inbox (confirmed in app). queued with simulated=true
+            is the local outbox. sent is provider acceptance only.
+        simulated: { type: boolean }
+        source: { type: string, enum: [alert, notification] }
     FieldInput:
       type: object
       required: [child_name, parent_name, crop, stage, lat, lon]
       properties:
         name: { type: string, maxLength: 100 }
+        location_name: { type: string, maxLength: 120 }
         child_name: { type: string }
         parent_name: { type: string }
-        crop: { type: string, enum: [mustard, potato, wheat] }
+        crop:
+          type: string
+          enum: [mustard, potato, wheat, tomato, peas, chickpea, barley, lentil, onion]
         stage:
           type: string
-          enum: [seedling, flowering, pod_filling, vegetative, tuber_bulking, tillering, grain_filling]
+          enum:
+            - seedling
+            - flowering
+            - pod_filling
+            - vegetative
+            - tuber_bulking
+            - tillering
+            - grain_filling
+            - fruiting
+            - bulb_development
         lat: { type: number, minimum: -90, maximum: 90 }
         lon: { type: number, minimum: -180, maximum: 180 }
         language: { type: string, enum: [en, hi], default: hi }
         contact_phone: { type: string, example: "+91 90000 00000" }
-        parent_chat_id: { type: string }
-        child_chat_id: { type: string }
+        child_phone: { type: string, example: "+91 90000 00001" }
+        whatsapp_consent:
+          type: boolean
+          default: false
+          description: Must be true before WhatsApp messages are sent for this field.
+        parent_chat_id: { type: string, description: Legacy Telegram adapter only }
+        child_chat_id: { type: string, description: Legacy Telegram adapter only }
     Field:
       allOf:
         - $ref: "#/components/schemas/FieldInput"
@@ -278,7 +528,10 @@ components:
         stage: { type: string }
         lat: { type: number }
         lon: { type: number }
+        location_name: { type: string }
         contact_phone: { type: string }
+        child_phone: { type: string }
+        whatsapp_consent: { type: boolean }
         parent_chat_id: { type: string }
         child_chat_id: { type: string }
     Forecast:
@@ -287,6 +540,14 @@ components:
         lat: { type: number }
         lon: { type: number }
         source: { type: string }
+        fetched_at: { type: string, format: date-time }
+        forecast_period:
+          type: object
+          nullable: true
+          properties:
+            start: { type: string }
+            end: { type: string }
+        simulated: { type: boolean, description: True only for demo forecasts }
         hours:
           type: array
           items:
@@ -302,6 +563,7 @@ components:
       type: object
       properties:
         score: { type: number }
+        risk_level: { type: string, enum: [low, moderate, high, critical] }
         confidence: { type: string, enum: [low, medium, high] }
         worst_hour: { type: string }
         min_temp_c: { type: number }
@@ -310,11 +572,41 @@ components:
         crop: { type: string }
         stage: { type: string }
         reasons: { type: array, items: { type: string } }
+        recommendations: { type: array, items: { type: string } }
+        recommendations_hi: { type: array, items: { type: string } }
+        provisional_threshold: { type: boolean }
+        data_quality:
+          type: object
+          properties:
+            usable_hours: { type: integer }
+            total_hours: { type: integer }
+            missing_ratio: { type: number }
+            sufficient: { type: boolean }
+        forecast_source: { type: string }
+        forecast_period:
+          type: object
+          nullable: true
+          properties:
+            start: { type: string }
+            end: { type: string }
+        evaluated_at: { type: string, format: date-time }
+        field_id: { type: string, nullable: true }
+        advice_note: { type: string }
     Evaluation:
       type: object
       properties:
+        field_id: { type: string, nullable: true }
+        crop: { type: string }
+        stage: { type: string }
         risk: { $ref: "#/components/schemas/Risk" }
         decision: { type: string, enum: [alert, recheck, ignore] }
+        evaluated_at: { type: string }
+        forecast_source: { type: string }
+        forecast_period: { type: object, nullable: true }
+        recommendations: { type: array, items: { type: string } }
+        recommendations_hi: { type: array, items: { type: string } }
+        data_quality: { type: object }
+        advice_note: { type: string }
     Alert:
       type: object
       properties:
@@ -327,10 +619,17 @@ components:
         severity: { type: string, enum: [critical, warning, info] }
         status:
           type: string
-          enum: [pending, queued, delivered, acknowledged, escalated, failed]
+          enum: [pending, queued, sent, delivered, acknowledged, escalated, failed]
         created_at: { type: string, format: date-time }
-        channel: { type: string, nullable: true, example: outbox }
-        delivery_status: { type: string, enum: [pending, queued, delivered, failed] }
+        channel: { type: string, nullable: true, example: whatsapp }
+        delivery_status:
+          type: string
+          enum: [pending, queued, sent, delivered, failed]
+          description: >
+            sent means the provider accepted the message (WhatsApp returns a message id).
+            delivered needs a delivery confirmation and is currently only set when a provider
+            confirms it directly (legacy Telegram ok=true).
+        provider_message_id: { type: string, nullable: true }
         simulated: { type: boolean, description: True for local outbox, never a real delivery }
         acknowledgement_status: { type: string, enum: [pending, acknowledged] }
         acknowledged_at: { type: string, format: date-time, nullable: true }

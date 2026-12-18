@@ -37,6 +37,8 @@ def _alert_delivery_ok(result: dict) -> bool:
     if not isinstance(result, dict):
         return False
     channel = result.get("channel")
+    if channel == "whatsapp":
+        return result.get("ok") is True and bool(result.get("message_id"))
     if channel == "telegram":
         return result.get("ok") is True
     if channel == "outbox":
@@ -57,7 +59,9 @@ def get_frost_risk(field_id: str, scenario: str = "", is_recheck: bool = False) 
     if not field:
         return json.dumps({"error": f"no field with id {field_id}"})
     forecast = clients.get_forecast(field["lat"], field["lon"], scenario or None)
-    evaluation = clients.evaluate_risk(forecast, field["crop"], field["stage"], is_recheck)
+    evaluation = clients.evaluate_risk(
+        forecast, field["crop"], field["stage"], is_recheck, field_id=field_id
+    )
     clients.save_risk_evaluation(
         field_id,
         evaluation,

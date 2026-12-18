@@ -82,10 +82,15 @@ export function DashboardPage() {
     )
   }
 
-  const level = evaluation ? riskLevelFromDecision(evaluation.decision) : 'safe'
+  // Never show a safe state without a valid evaluation for the selected field.
+  const level = evaluation ? riskLevelFromDecision(evaluation.decision) : 'unknown'
   const currentTemp = firstForecastTemp(forecast)
   const fieldAlerts = alerts.alerts.filter((alert) => alert.field_id === selectedField.field_id)
   const latestAlert = fieldAlerts[0]
+  const recommendations =
+    language === 'hi' && evaluation?.risk.recommendations_hi?.length
+      ? evaluation.risk.recommendations_hi
+      : (evaluation?.risk.recommendations ?? [])
 
   return (
     <div className="space-y-6">
@@ -193,6 +198,11 @@ export function DashboardPage() {
               <p className="mt-1 text-xs text-muted">
                 {t('dashboard.lastUpdate')}: {forecast.source}
               </p>
+              {forecast.fetched_at ? (
+                <p className="mt-0.5 text-[11px] text-muted">
+                  {t('forecast.fetchedAt')}: {formatDateTime(forecast.fetched_at, language)}
+                </p>
+              ) : null}
             </Card>
           </div>
 
@@ -219,6 +229,25 @@ export function DashboardPage() {
               <p className="mt-4 rounded-2xl bg-cream-100 p-4 text-sm font-medium leading-relaxed">
                 {t(actionKey(level))}
               </p>
+              {recommendations.length > 0 ? (
+                <div className="mt-4">
+                  <p className="text-xs font-bold uppercase tracking-wide text-muted">
+                    {t('dashboard.cropAdvice')}
+                    {evaluation.risk.provisional_threshold ? ` · ${t('common.provisional')}` : ''}
+                  </p>
+                  <ul className="mt-2 space-y-1.5">
+                    {recommendations.map((item) => (
+                      <li key={item} className="flex items-start gap-2 text-sm">
+                        <span
+                          className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-amber-500"
+                          aria-hidden="true"
+                        />
+                        <span>{item}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ) : null}
               <p className="mt-4 text-xs text-muted">{t('landing.disclaimer')}</p>
             </Card>
           </div>
@@ -321,33 +350,49 @@ export function DashboardPage() {
                 </Link>
               </div>
 
-              <div
-                className={`mt-4 rounded-2xl border p-4 ${
-                  evaluation.decision === 'alert'
-                    ? 'border-danger-100 bg-danger-50'
-                    : 'border-forest-200 bg-forest-50'
-                }`}
-              >
-                <p
-                  className={`text-base font-bold ${
-                    evaluation.decision === 'alert' ? 'text-danger-700' : 'text-forest-800'
-                  }`}
-                >
-                  {evaluation.decision === 'alert'
-                    ? t('dashboard.familyWaiting')
-                    : t('dashboard.familyNotNeeded')}
-                </p>
-                <p className="mt-1 text-sm text-muted">
-                  {evaluation.decision === 'alert'
-                    ? t('dashboard.familyWaitingBody')
-                    : t('dashboard.familyNotNeededBody')}
-                </p>
-                {latestAlert ? (
-                  <p className="mt-2 text-xs text-muted">
-                    {t('alerts.channel')}: {latestAlert.channel}
-                  </p>
-                ) : null}
-              </div>
+              {(() => {
+                const isAlert = evaluation.decision === 'alert'
+                const confirmed = latestAlert?.acknowledgement === 'confirmed'
+                const waiting = isAlert && Boolean(latestAlert) && !confirmed
+                const noAlertYet = isAlert && !latestAlert
+                return (
+                  <div
+                    className={`mt-4 rounded-2xl border p-4 ${
+                      isAlert
+                        ? 'border-danger-100 bg-danger-50'
+                        : 'border-forest-200 bg-forest-50'
+                    }`}
+                  >
+                    <p
+                      className={`text-base font-bold ${
+                        isAlert ? 'text-danger-700' : 'text-forest-800'
+                      }`}
+                    >
+                      {noAlertYet
+                        ? t('dashboard.familyNoAlert')
+                        : confirmed
+                          ? t('dashboard.familyConfirmed')
+                          : waiting
+                            ? t('dashboard.familyWaiting')
+                            : t('dashboard.familyNotNeeded')}
+                    </p>
+                    <p className="mt-1 text-sm text-muted">
+                      {noAlertYet
+                        ? t('dashboard.familyNoAlertBody')
+                        : confirmed
+                          ? t('dashboard.familyConfirmedBody')
+                          : waiting
+                            ? t('dashboard.familyWaitingBody')
+                            : t('dashboard.familyNotNeededBody')}
+                    </p>
+                    {latestAlert ? (
+                      <p className="mt-2 text-xs text-muted">
+                        {t('alerts.channel')}: {latestAlert.channel}
+                      </p>
+                    ) : null}
+                  </div>
+                )
+              })()}
             </Card>
           </div>
         </>

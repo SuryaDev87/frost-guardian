@@ -14,7 +14,7 @@ import json
 import urllib.error
 import urllib.parse
 import urllib.request
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 
 OPEN_METEO_URL = "https://api.open-meteo.com/v1/forecast"
 HOURLY_FIELDS = [
@@ -24,6 +24,9 @@ HOURLY_FIELDS = [
     "cloud_cover",
     "relative_humidity_2m",
 ]
+# Short in-process cache so dashboard refreshes do not hammer Open-Meteo.
+CACHE_TTL_SECONDS = 600
+_CACHE: dict[tuple[float, float, int], tuple[float, dict]] = {}
 
 
 class ForecastError(Exception):
@@ -74,13 +77,33 @@ def normalise(raw: dict, lat: float, lon: float) -> dict:
         }
         for i, t in enumerate(times)
     ]
-    return {"lat": lat, "lon": lon, "source": "open-meteo", "hours": hours}
+    now_iso = datetime.now(UTC).isoformat()
+    return {
+        "lat": lat,
+        "lon": lon,
+        "source": "open-meteo",
+        "fetched_at": now_iso,
+        "forecast_period": (
+            {"start": hours[0]["time"], "end": hours[-1]["time"]} if hours else None
+        ),
+        "hours": hours,
+    }
 
 
-def fetch_forecast(lat: float, lon: float, hours: int = 18, timeout: int = 10) -> dict:
+def fetch_forecast(
+    lat: float, lon: float, hours: int = 18, timeout: int = 10, use_cache: bool = True
+) -> dict:
+    import time
+
     lat, lon = validate_coordinates(lat, lon)
-    if not 1 <= int(hours) <= 48:
+    hours = int(hours)
+    if not 1 <= hours <= 48:
         raise ForecastError("hours must be between 1 and 48")
+    key = (round(lat, 4), round(lon, 4), hours)
+    if use_cache:
+        cached = _CACHE.get(key)
+        if cached and time.monotonic() - cached[0] < CACHE_TTL_SECONDS:
+            return json.loads(json.dumps(cached[1]))
     try:
         with urllib.request.urlopen(build_url(lat, lon, hours), timeout=timeout) as resp:
             raw = json.loads(resp.read())
@@ -94,6 +117,8 @@ def fetch_forecast(lat: float, lon: float, hours: int = 18, timeout: int = 10) -
     forecast = normalise(raw, lat, lon)
     if not forecast["hours"]:
         raise ForecastUnavailable("forecast provider returned no hourly data")
+    if use_cache:
+        _CACHE[key] = (time.monotonic(), json.loads(json.dumps(forecast)))
     return forecast
 
 
@@ -124,4 +149,12 @@ def demo_forecast(scenario: str = "frost", lat: float = 26.2183, lon: float = 78
         }
         for i, t in enumerate(_DEMO_TEMPS[scenario])
     ]
-    return {"lat": lat, "lon": lon, "source": f"demo:{scenario}", "hours": hours}
+    return {
+        "lat": lat,
+        "lon": lon,
+        "source": f"demo:{scenario}",
+        "simulated": True,
+        "fetched_at": "2026-01-10T17:00:00+00:00",
+        "forecast_period": {"start": hours[0]["time"], "end": hours[-1]["time"]},
+        "hours": hours,
+    }
