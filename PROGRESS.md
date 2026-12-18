@@ -3,8 +3,8 @@
 **Rule: update this file every time new progress is made.** Add or change the items, the
 status, the verification notes, and the changelog in the same change as the work.
 
-Last updated: 2026-12-17
-Development branch: `surya` (current source of truth, also merged into `main`)
+Last updated: 2026-12-18
+Development branch: `ayushmani` (branched from `main`/`surya`)
 Architecture: local-first (no AWS account, deployment, or billing required)
 
 ## Done
@@ -17,7 +17,9 @@ Architecture: local-first (no AWS account, deployment, or billing required)
       Crop thresholds are still placeholders.
 - [x] Field registry: field storage and validation for names, language, crop, growth stage,
       coordinates, and optional contact details. Local JSON store works; DynamoDB store is
-      mock-tested. `PATCH /fields/{field_id}` updates field/contact details.
+      mock-tested. `PATCH /fields/{field_id}` updates field/contact details and
+      `DELETE /fields/{field_id}` deletes a field (wired through `scripts/local_api.py`,
+      `infra/template.yaml`, and `contracts/openapi.yaml`).
 - [x] Notifier: Hindi alert, escalation to the child, alert history, delivery state,
       acknowledgements, escalation state, risk-evaluation persistence, and local outbox.
       Telegram sender exists but is untested against the live API.
@@ -63,17 +65,33 @@ Architecture: local-first (no AWS account, deployment, or billing required)
       browser visual review was done for them.
 - [x] Local HTTP API smoke test passed with curl: field create/get, forecast, risk,
       scheduled run, alert history with simulated outbox, acknowledgement, and contact PATCH.
+- [x] Frontend UI, theme, and localization upgrades (`ayushmani`):
+      - Radial dark/light mode toggle (`ThemeContext`) with creamy white / forest green / frost
+        blue / dark choco / gold palette, `Gabriela` English font, hidden scrollbars, enlarged
+        top-left `BrandMark`, and rightmost header status badge.
+      - Portal-based landscape **Add field** modal, custom `SelectMenu` & `Checkbox` controls,
+        upgraded `ForecastChart` threshold zones/tooltips, and **Delete field** flow on
+        `FieldsPage` and `FieldDetailPage`.
+      - High-performance diagonal `SnowfallOverlay` canvas (behind cards/charts, reduced mobile
+        density, Settings → Appearance toggle defaulting ON on startup) and top-edge `SnowCap`
+        accents on cards/boxes (excluding charts).
+      - Expanded to 11 languages (`en`, `hi`, `te`, `ta`, `kn`, `ml`, `bn`, `mr`, `gu`, `or`,
+        `pa`) with header `LanguageSelector` and localized landing preview & alert messages.
+      - Added `FieldLocationLabel` (place name + green-highlighted coordinates) and a
+        **Choose location / Enter coordinates** toggle with Indian place search & geolocation.
 
 ## Validation results
 
-Latest validation on `surya`:
+Latest validation on `ayushmani`:
 
-- Backend: 106 pytest tests passed; `ruff check .` passed; `ruff format --check .` passed
-  (55 files); `cfn-lint infra/template.yaml` passed.
-- Frontend: `npm run lint` passed; `npm run typecheck` passed; 17 Vitest tests passed in
-  4 files; `npm run build` passed.
-- Local HTTP API smoke test with curl passed. Connected-mode frontend was tested with mocked
-  fetch only, not in a real browser.
+- Backend (`field_registry` + repo lint/SAM): 17 pytest tests passed in `services/field_registry`;
+  `ruff check .` passed; `ruff format --check .` passed (55 files); `cfn-lint infra/template.yaml`
+  passed. (Full `pytest` suite was not re-run after `ayushmani` changes; earlier `surya` run had
+  106 passed.)
+- Frontend: `npm run lint` passed; `npm run typecheck` passed; 32 Vitest tests passed in 5 files;
+  `npm run build` passed.
+- Local HTTP API smoke test with curl passed on `surya`. Connected-mode frontend was tested with
+  mocked fetch and local `vite build`/Vitest checks.
 
 ## Not verified yet
 
@@ -143,3 +161,10 @@ Latest validation on `surya`:
   scheduled monitoring handler, local HTTP API, connected-mode frontend alerts/ack/contact
   updates, OpenAPI, docs, tests, and local SAM/LocalStack setup. Local API HTTP smoke test
   and `cfn-lint infra/template.yaml` passed. Committed on `surya` and merged into `main`.
+- 2026-12-18: On branch `ayushmani`, added radial dark/light theme, `Gabriela` English font,
+  hidden scrollbars, landscape **Add field** modal, custom `SelectMenu`/`Checkbox`, upgraded
+  `ForecastChart`, diagonal `SnowfallOverlay` (with Settings → Appearance toggle defaulting ON)
+  and `SnowCap` card accents, 11-language support (`en`, `hi`, `te`, `ta`, `kn`, `ml`, `bn`,
+  `mr`, `gu`, `or`, `pa`) with localized alert messages, location name lookup + green
+  coordinates, and `DELETE /fields/{field_id}` end-to-end. Verified with 17 `field_registry`
+  pytest tests, `ruff`, `cfn-lint`, and frontend `lint`/`typecheck`/32 Vitest tests/`build`.
