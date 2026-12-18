@@ -1,9 +1,10 @@
 """AWS Lambda entry point for the field registry (API Gateway HTTP API, payload v2).
 
-POST  /fields              register a field
-GET   /fields              list fields
-GET   /fields/{field_id}   fetch one field (includes family contact details)
-PATCH /fields/{field_id}   update field or contact details
+POST   /fields              register a field
+GET    /fields              list fields
+GET    /fields/{field_id}   fetch one field (includes family contact details)
+PATCH  /fields/{field_id}   update field or contact details
+DELETE /fields/{field_id}   delete a field
 """
 
 from __future__ import annotations
@@ -54,6 +55,8 @@ def _route(event) -> str:
         return "PATCH /fields/{field_id}"
     if method == "PUT" and re.fullmatch(r"/fields/[A-Za-z0-9_-]+", path):
         return "PATCH /fields/{field_id}"
+    if method == "DELETE" and re.fullmatch(r"/fields/[A-Za-z0-9_-]+", path):
+        return "DELETE /fields/{field_id}"
     return route
 
 
@@ -79,6 +82,14 @@ def lambda_handler(event, context=None, store=None):
         if route == "PATCH /fields/{field_id}":
             field = store.update(_path_id(event), _body(event))
             return _response(200, field) if field else _response(404, {"error": "not found"})
+        if route == "DELETE /fields/{field_id}":
+            field_id = _path_id(event)
+            deleted = store.delete(field_id)
+            return (
+                _response(200, {"deleted": True, "field_id": field_id})
+                if deleted
+                else _response(404, {"error": "not found"})
+            )
         return _response(404, {"error": f"no route for '{route}'"})
     except (core.ValidationError, json.JSONDecodeError, ValueError) as exc:
         return _response(400, {"error": str(exc)})

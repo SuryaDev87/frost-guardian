@@ -335,6 +335,45 @@ export const en = {
   'stage.tuber_bulking': 'Tuber bulking',
   'stage.tillering': 'Tillering',
   'stage.grain_filling': 'Grain filling',
+
+  'theme.toDark': 'Switch to dark mode',
+  'theme.toLight': 'Switch to light mode',
+  'theme.title': 'Appearance',
+  'theme.sub': 'Switch smoothly between warm daylight and dark night mode.',
+  'theme.light': 'Daylight (Cream)',
+  'theme.dark': 'Night (Dark Choco)',
+  'theme.snowfall': 'Snowfall animation',
+  'theme.snowfallSub': 'Show or hide falling snow in the background',
+
+  'forecast.safeZone': 'Safe range',
+  'forecast.dangerZone': 'Frost risk zone',
+  'forecast.aboveThreshold': 'above harm threshold',
+  'forecast.belowThreshold': 'below harm threshold',
+  'forecast.atThreshold': 'at harm threshold',
+  'forecast.frostHoursCount': '{count} risk hours',
+  'forecast.peakTemp': 'Night peak',
+
+  'nav.selectLanguage': 'Select language',
+  'fields.delete': 'Delete field',
+  'fields.deleting': 'Deleting…',
+  'fields.deleteConfirmTitle': 'Delete field?',
+  'fields.deleteConfirmBody': 'Are you sure you want to remove "{name}"? This cannot be undone.',
+  'fields.deleteError': 'Could not delete the field.',
+  'fields.locationModeSearch': 'Choose location',
+  'fields.locationModeCoords': 'Enter coordinates',
+  'fields.locationSearchLabel': 'Search city, town or district',
+  'fields.locationSearchPlaceholder': 'Type a city or village name (e.g. Gwalior, Sikar)',
+  'fields.locationUseCurrent': 'Use current location',
+  'fields.locationSearching': 'Searching locations…',
+  'fields.locationNoMatch': 'No matching location found. Try another name or enter coordinates.',
+  'fields.locationSelected': 'Selected coordinates',
+  'fields.locationGeoError': 'Could not read your current location. Check browser permission or enter coordinates.',
+  'alerts.frostAlertTemplate':
+    '⚠️ Frost warning: Tonight around {time} the temperature may drop to {temp}. Your {crop} crop could be harmed. Please do light watering before midnight and prepare smoke at the field edge. Reply if you have questions.',
+  'alerts.demoFrostMessage':
+    'Simulated frost warning: low temperature is expected tonight. This is demo data, not a real message.',
+  'alerts.demoBorderlineMessage':
+    'Simulated borderline night: a later weather check is planned. This is demo data.',
 } as const
 
 export type TranslationKey = keyof typeof en

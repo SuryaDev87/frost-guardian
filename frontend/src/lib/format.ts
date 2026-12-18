@@ -1,7 +1,21 @@
 import type { Language } from '../services/types'
 
+const LOCALES: Record<Language, string> = {
+  en: 'en-IN',
+  hi: 'hi-IN',
+  te: 'te-IN',
+  ta: 'ta-IN',
+  kn: 'kn-IN',
+  ml: 'ml-IN',
+  bn: 'bn-IN',
+  mr: 'mr-IN',
+  gu: 'gu-IN',
+  or: 'or-IN',
+  pa: 'pa-IN',
+}
+
 function localeFor(language: Language): string {
-  return language === 'hi' ? 'hi-IN' : 'en-IN'
+  return LOCALES[language] ?? 'en-IN'
 }
 
 export function formatTemp(value: number | null | undefined): string {

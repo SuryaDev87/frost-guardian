@@ -2,7 +2,15 @@ import { CloudSun, Info, Thermometer } from 'lucide-react'
 import { useI18n } from '../i18n'
 import { useAppData } from '../state/AppDataContext'
 import { ForecastChart } from '../components/ForecastChart'
-import { buttonStyles, Card, EmptyState, ErrorNotice, LoadingBlock, PageHeader } from '../components/ui'
+import {
+  buttonStyles,
+  Card,
+  EmptyState,
+  ErrorNotice,
+  LoadingBlock,
+  PageHeader,
+  SelectMenu,
+} from '../components/ui'
 import { formatDateTime, formatTemp } from '../lib/format'
 import { cropLabel, stageLabel } from '../lib/labels'
 import { dataAdapter } from '../services/adapter'
@@ -47,20 +55,19 @@ export function ForecastPage() {
         subtitle={t('forecast.subtitle')}
         action={
           fields.length > 1 ? (
-            <label className="flex flex-col gap-1 text-sm font-semibold sm:min-w-56">
-              <span>{t('forecast.selectField')}</span>
-              <select
+            <div className="flex flex-col gap-1.5 text-sm font-semibold sm:min-w-64">
+              <span className="text-charcoal">{t('forecast.selectField')}</span>
+              <SelectMenu
                 value={selectedFieldId ?? ''}
-                onChange={(event) => selectField(event.target.value)}
-                className="fg-input"
-              >
-                {fields.map((field) => (
-                  <option key={field.field_id} value={field.field_id}>
-                    {field.name}
-                  </option>
-                ))}
-              </select>
-            </label>
+                onChange={(value) => selectField(value)}
+                ariaLabel={t('forecast.selectField')}
+                options={fields.map((field) => ({
+                  value: field.field_id,
+                  label: field.name,
+                  sublabel: `${cropLabel(t, field.crop)} · ${stageLabel(t, field.stage)}`,
+                }))}
+              />
+            </div>
           ) : undefined
         }
       />
@@ -83,26 +90,36 @@ export function ForecastPage() {
       ) : (
         <div className="space-y-5">
           <div className="grid gap-4 sm:grid-cols-3">
-            <Card className="p-4">
-              <p className="flex items-center gap-2 text-xs font-semibold text-muted">
+            <Card interactive snowCap="short" className="p-4">
+              <p className="flex items-center gap-2 text-xs font-semibold text-sky-700">
                 <Thermometer size={16} aria-hidden="true" />
                 {t('forecast.lowest')}
               </p>
-              <p className="mt-2 text-2xl font-extrabold">{formatTemp(evaluation.risk.min_temp_c)}</p>
+              <p
+                className={`mt-2 text-2xl font-extrabold ${
+                  evaluation.risk.min_temp_c <= evaluation.risk.critical_c
+                    ? 'text-danger-600'
+                    : 'text-sky-600'
+                }`}
+              >
+                {formatTemp(evaluation.risk.min_temp_c)}
+              </p>
               <p className="mt-1 text-xs text-muted">
                 {formatDateTime(evaluation.risk.worst_hour, language)}
               </p>
             </Card>
-            <Card className="p-4">
+            <Card interactive snowCap="short-2" className="p-4">
               <p className="text-xs font-semibold text-muted">{t('forecast.threshold')}</p>
-              <p className="mt-2 text-2xl font-extrabold">{formatTemp(evaluation.risk.critical_c)}</p>
+              <p className="mt-2 text-2xl font-extrabold text-amber-600">
+                {formatTemp(evaluation.risk.critical_c)}
+              </p>
               <p className="mt-1 text-xs text-muted">
                 {cropLabel(t, selectedField.crop)} · {stageLabel(t, selectedField.stage)}
               </p>
             </Card>
-            <Card className="p-4">
+            <Card interactive snowCap="top-right" className="p-4">
               <p className="text-xs font-semibold text-muted">{t('forecast.freshness')}</p>
-              <p className="mt-2 text-lg font-bold">
+              <p className="mt-2 text-lg font-bold text-forest-800">
                 {forecast.source.startsWith('demo:') ? t('forecast.sourceDetail.demo') : forecast.source}
               </p>
               <p className="mt-1 text-xs text-muted">
@@ -127,7 +144,7 @@ export function ForecastPage() {
             </p>
           </Card>
 
-          <Card className="p-5">
+          <Card snowCap="long-2" className="p-5">
             <h2 className="text-lg font-bold">{t('forecast.reasonTitle')}</h2>
             <ul className="mt-3 space-y-2.5">
               {evaluation.risk.reasons.map((reason) => (

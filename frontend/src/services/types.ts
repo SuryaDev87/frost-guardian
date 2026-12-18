@@ -1,4 +1,15 @@
-export type Language = 'en' | 'hi'
+export type Language =
+  | 'en'
+  | 'hi'
+  | 'te'
+  | 'ta'
+  | 'kn'
+  | 'ml'
+  | 'bn'
+  | 'mr'
+  | 'gu'
+  | 'or'
+  | 'pa'
 
 export type DemoScenario = 'frost' | 'mild' | 'borderline'
 
@@ -15,6 +26,7 @@ export interface Field {
   stage: string
   lat: number
   lon: number
+  location_name?: string
   language?: string
   parent_chat_id?: string
   child_chat_id?: string
@@ -29,6 +41,7 @@ export interface FieldInput {
   stage: string
   lat: number
   lon: number
+  location_name?: string
   contact_phone?: string
   child_chat_id?: string
 }
@@ -74,6 +87,7 @@ export interface FieldUpdate {
   stage?: string
   lat?: number
   lon?: number
+  location_name?: string
   contact_phone?: string
   parent_chat_id?: string
   child_chat_id?: string
@@ -126,6 +140,7 @@ export interface DataAdapter {
   getField(fieldId: string): Promise<Field | null>
   createField(input: FieldInput): Promise<Field>
   updateField(fieldId: string, update: FieldUpdate): Promise<Field>
+  deleteField(fieldId: string): Promise<void>
   acknowledgeAlert(alertId: string): Promise<void>
   getForecast(field: Field, scenario?: DemoScenario): Promise<Forecast>
   evaluateRisk(

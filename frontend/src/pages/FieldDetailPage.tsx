@@ -1,33 +1,40 @@
-import { ArrowLeft, ArrowRight, MapPin, Phone, Sprout, Users } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Phone, Sprout, Trash2, Users } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useI18n } from '../i18n'
 import { useAppData } from '../state/AppDataContext'
+import { FieldLocationLabel } from '../components/LocationPicker'
 import { StatusBanner } from '../components/StatusBanner'
 import { ForecastChart } from '../components/ForecastChart'
 import {
+  Button,
   buttonStyles,
   Card,
   EmptyState,
   ErrorNotice,
   LoadingBlock,
+  Modal,
   PageHeader,
 } from '../components/ui'
 import { dataAdapter } from '../services/adapter'
 import type { Evaluation, Forecast } from '../services/types'
 import { actionKey, riskLevelFromDecision } from '../lib/risk'
-import { formatCoordinate, formatDateTime, formatTemp } from '../lib/format'
+import { formatDateTime, formatTemp } from '../lib/format'
 import { cropLabel, stageLabel } from '../lib/labels'
 
 export function FieldDetailPage() {
   const { fieldId = '' } = useParams()
+  const navigate = useNavigate()
   const { t, language } = useI18n()
-  const { fields, loadingFields, error, refresh, demoScenario } = useAppData()
+  const { fields, loadingFields, error, refresh, deleteField, demoScenario } = useAppData()
   const field = fields.find((item) => item.field_id === fieldId) ?? null
   const [forecast, setForecast] = useState<Forecast | null>(null)
   const [evaluation, setEvaluation] = useState<Evaluation | null>(null)
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState<string | null>(null)
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false)
+  const [deleting, setDeleting] = useState(false)
+  const [deleteError, setDeleteError] = useState<string | null>(null)
 
   useEffect(() => {
     let cancelled = false
@@ -90,6 +97,21 @@ export function FieldDetailPage() {
 
   const level = evaluation ? riskLevelFromDecision(evaluation.decision) : 'safe'
 
+  async function handleDelete() {
+    if (!field) return
+    setDeleting(true)
+    setDeleteError(null)
+    try {
+      await deleteField(field.field_id)
+      setConfirmDeleteOpen(false)
+      navigate('/fields')
+    } catch (err) {
+      setDeleteError(err instanceof Error ? err.message : t('fields.deleteError'))
+    } finally {
+      setDeleting(false)
+    }
+  }
+
   return (
     <div>
       <Link
@@ -112,6 +134,17 @@ export function FieldDetailPage() {
               {t('fields.viewAlerts')}
               <ArrowRight size={15} aria-hidden="true" />
             </Link>
+            <Button
+              variant="danger"
+              size="md"
+              onClick={() => {
+                setDeleteError(null)
+                setConfirmDeleteOpen(true)
+              }}
+            >
+              <Trash2 size={15} aria-hidden="true" />
+              {t('fields.delete')}
+            </Button>
           </div>
         }
       />
@@ -134,7 +167,7 @@ export function FieldDetailPage() {
           <StatusBanner level={level} />
 
           <div className="grid gap-4 lg:grid-cols-[1.2fr_0.8fr]">
-            <Card className="p-5">
+            <Card snowCap="long" className="p-5">
               <h2 className="text-lg font-bold">{t('fields.detailsTitle')}</h2>
               <p className="mt-0.5 text-sm text-muted">{t('fields.detailsSub')}</p>
               <dl className="mt-4 grid gap-4 text-sm sm:grid-cols-2">
@@ -148,14 +181,19 @@ export function FieldDetailPage() {
                 </div>
                 <div>
                   <dt className="text-xs font-semibold text-muted">{t('fields.location')}</dt>
-                  <dd className="mt-0.5 flex items-center gap-1.5 font-semibold">
-                    <MapPin size={15} aria-hidden="true" />
-                    {formatCoordinate(field.lat)}, {formatCoordinate(field.lon)}
+                  <dd className="mt-0.5 font-semibold">
+                    <FieldLocationLabel
+                      lat={field.lat}
+                      lon={field.lon}
+                      locationName={field.location_name}
+                    />
                   </dd>
                 </div>
                 <div>
                   <dt className="text-xs font-semibold text-muted">{t('dashboard.cropThreshold')}</dt>
-                  <dd className="mt-0.5 font-semibold">{formatTemp(evaluation.risk.critical_c)}</dd>
+                  <dd className="mt-0.5 font-semibold text-amber-600">
+                    {formatTemp(evaluation.risk.critical_c)}
+                  </dd>
                 </div>
                 <div>
                   <dt className="text-xs font-semibold text-muted">{t('family.parent')}</dt>
@@ -187,7 +225,7 @@ export function FieldDetailPage() {
               </dl>
             </Card>
 
-            <Card className="p-5">
+            <Card snowCap="top-right" className="p-5">
               <h2 className="text-lg font-bold">{t('dashboard.actionTitle')}</h2>
               <p className="mt-0.5 text-sm text-muted">{t('dashboard.actionSub')}</p>
               <p className="mt-4 rounded-2xl bg-cream-100 p-4 text-sm font-medium">
@@ -217,6 +255,39 @@ export function FieldDetailPage() {
           </Card>
         </div>
       ) : null}
+
+      <Modal
+        open={confirmDeleteOpen}
+        title={t('fields.deleteConfirmTitle')}
+        onClose={() => !deleting && setConfirmDeleteOpen(false)}
+      >
+        <div className="space-y-4">
+          <p className="text-sm text-charcoal">
+            {t('fields.deleteConfirmBody', { name: field.name })}
+          </p>
+          {deleteError ? (
+            <ErrorNotice
+              title={t('fields.deleteError')}
+              message={deleteError}
+              retryLabel={t('common.close')}
+              onRetry={() => setDeleteError(null)}
+            />
+          ) : null}
+          <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+            <Button
+              variant="secondary"
+              disabled={deleting}
+              onClick={() => setConfirmDeleteOpen(false)}
+            >
+              {t('common.cancel')}
+            </Button>
+            <Button variant="danger" disabled={deleting} onClick={handleDelete}>
+              <Trash2 size={16} aria-hidden="true" />
+              {deleting ? t('fields.deleting') : t('fields.delete')}
+            </Button>
+          </div>
+        </div>
+      </Modal>
     </div>
   )
 }

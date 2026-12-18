@@ -106,6 +106,20 @@ paths:
               schema: { $ref: "#/components/schemas/Field" }
         "400": { description: Validation error }
         "404": { description: Not found }
+    delete:
+      summary: Delete a registered field
+      parameters: [{ name: field_id, in: path, required: true, schema: { type: string } }]
+      responses:
+        "200":
+          description: Deleted
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  deleted: { type: boolean }
+                  field_id: { type: string }
+        "404": { description: Not found }
   /alerts:
     post:
       summary: Create an alert for a risk decision and try delivery once

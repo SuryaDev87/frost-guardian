@@ -82,7 +82,7 @@ def dispatch(method: str, path: str, query: dict, body: bytes) -> tuple[int, obj
     else:
         return 404, {"error": "not found"}
 
-    if target is fields_handler and method not in ("GET", "POST", "PATCH"):
+    if target is fields_handler and method not in ("GET", "POST", "PATCH", "DELETE"):
         return 405, {"error": "method not allowed"}
     if target is forecast_handler and method != "GET":
         return 405, {"error": "method not allowed"}
@@ -136,7 +136,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def _cors(self) -> None:
         self.send_header("Access-Control-Allow-Origin", "*")
-        self.send_header("Access-Control-Allow-Methods", "GET, POST, PATCH, OPTIONS")
+        self.send_header("Access-Control-Allow-Methods", "GET, POST, PATCH, DELETE, OPTIONS")
         self.send_header("Access-Control-Allow-Headers", "Content-Type")
 
     def do_GET(self):
@@ -147,6 +147,9 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_PATCH(self):
         self._handle("PATCH")
+
+    def do_DELETE(self):
+        self._handle("DELETE")
 
     def do_OPTIONS(self):
         self._handle("OPTIONS")

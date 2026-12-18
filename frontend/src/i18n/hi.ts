@@ -338,4 +338,43 @@ export const hi: Record<TranslationKey, string> = {
   'stage.tuber_bulking': 'कंद बनना',
   'stage.tillering': 'कल्ले',
   'stage.grain_filling': 'दाना भरना',
+
+  'theme.toDark': 'डार्क मोड चालू करें',
+  'theme.toLight': 'लाइट मोड चालू करें',
+  'theme.title': 'थीम और रूप',
+  'theme.sub': 'दिन की रोशनी और रात के आरामदायक रंगों के बीच बदलें।',
+  'theme.light': 'हल्का (क्रीमी सफेद)',
+  'theme.dark': 'गहरा (डार्क चॉको)',
+  'theme.snowfall': 'बर्फबारी एनीमेशन',
+  'theme.snowfallSub': 'पृष्ठभूमि में गिरती बर्फ दिखाएँ या बंद करें',
+
+  'forecast.safeZone': 'सुरक्षित क्षेत्र',
+  'forecast.dangerZone': 'पाले का खतरा क्षेत्र',
+  'forecast.aboveThreshold': 'नुकसान सीमा से ऊपर',
+  'forecast.belowThreshold': 'नुकसान सीमा से नीचे',
+  'forecast.atThreshold': 'नुकसान सीमा पर',
+  'forecast.frostHoursCount': '{count} खतरे वाले घंटे',
+  'forecast.peakTemp': 'रात का अधिकतम',
+
+  'nav.selectLanguage': 'भाषा चुनें',
+  'fields.delete': 'खेत हटाएँ',
+  'fields.deleting': 'हटाया जा रहा है…',
+  'fields.deleteConfirmTitle': 'खेत हटाएँ?',
+  'fields.deleteConfirmBody': 'क्या आप वाकई "{name}" को हटाना चाहते हैं? इसे वापस नहीं लाया जा सकता।',
+  'fields.deleteError': 'खेत हटाया नहीं जा सका।',
+  'fields.locationModeSearch': 'स्थान चुनें',
+  'fields.locationModeCoords': 'निर्देशांक दर्ज करें',
+  'fields.locationSearchLabel': 'शहर, कस्बा या जिला खोजें',
+  'fields.locationSearchPlaceholder': 'शहर या गाँव का नाम लिखें (जैसे: ग्वालियर, सीकर)',
+  'fields.locationUseCurrent': 'मेरा वर्तमान स्थान उपयोग करें',
+  'fields.locationSearching': 'स्थान खोजा जा रहा है…',
+  'fields.locationNoMatch': 'कोई मिलता-जुलता स्थान नहीं मिला। दूसरा नाम लिखें या निर्देशांक डालें।',
+  'fields.locationSelected': 'चुने गए निर्देशांक',
+  'fields.locationGeoError': 'आपका वर्तमान स्थान नहीं मिल सका। ब्राउज़र अनुमति जाँचें या निर्देशांक डालें।',
+  'alerts.frostAlertTemplate':
+    '⚠️ पाले की चेतावनी: आज रात लगभग {time} बजे तापमान {temp} तक गिर सकता है। आपकी {crop} की फसल को नुकसान हो सकता है। कृपया रात 12 बजे से पहले हल्की सिंचाई करें और खेत के किनारे धुआँ करने की तैयारी रखें। कुछ पूछना हो तो जवाब दें।',
+  'alerts.demoFrostMessage':
+    'नकली पाले की चेतावनी: आज रात कम तापमान की संभावना है। यह डेमो डेटा है, असली संदेश नहीं।',
+  'alerts.demoBorderlineMessage':
+    'नकली सीमा वाली रात: बाद में फिर मौसम की जाँच तय है। यह डेमो डेटा है।',
 }

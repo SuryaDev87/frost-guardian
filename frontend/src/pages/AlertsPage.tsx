@@ -3,6 +3,9 @@ import { useState } from 'react'
 import { useI18n } from '../i18n'
 import { useAppData } from '../state/AppDataContext'
 import { Badge, Button, Card, EmptyState, LoadingBlock, PageHeader } from '../components/ui'
+import { SnowCap, type SnowCapVariant } from '../components/SnowCap'
+
+const alertCaps: SnowCapVariant[] = ['top-left-long', 'long-2', 'top-right', 'short-3']
 import { dataAdapter } from '../services/adapter'
 import { formatDateTime } from '../lib/format'
 import {
@@ -10,6 +13,7 @@ import {
   cropLabel,
   deliveryKey,
   escalationKey,
+  formatAlertMessage,
   severityKey,
 } from '../lib/labels'
 
@@ -60,12 +64,13 @@ export function AlertsPage() {
         />
       ) : (
         <div className="space-y-5">
-          <div className="rounded-2xl border border-cream-300 bg-white px-4 py-3.5">
-            <h2 className="text-sm font-bold">{t('alerts.stepsTitle')}</h2>
+          <div className="fg-card relative px-4 py-3.5">
+            <SnowCap variant="long-3" />
+            <h2 className="text-sm font-bold text-charcoal">{t('alerts.stepsTitle')}</h2>
             <ol className="mt-2 flex flex-wrap items-center gap-1.5 text-xs font-semibold">
               {stepKeys.map((key, index) => (
                 <li key={key} className="flex items-center gap-1.5">
-                  <span className="rounded-full border border-cream-300 bg-cream-100 px-2.5 py-1">
+                  <span className="rounded-full border border-cream-300 bg-cream-100 px-2.5 py-1 text-charcoal transition-colors hover:border-forest-300 hover:bg-forest-50">
                     {index + 1}. {t(key)}
                   </span>
                   {index < stepKeys.length - 1 ? (
@@ -82,15 +87,29 @@ export function AlertsPage() {
           </div>
 
           {ackError ? (
-            <p role="alert" className="rounded-2xl bg-red-50 p-3.5 text-sm font-semibold text-danger-700">
+            <p
+              role="alert"
+              className="rounded-2xl border border-danger-100 bg-danger-50 p-3.5 text-sm font-semibold text-danger-700"
+            >
               {ackError}
             </p>
           ) : null}
 
           <ul className="space-y-4">
-            {alerts.alerts.map((alert) => (
+            {alerts.alerts.map((alert, index) => (
               <li key={alert.id}>
-                <Card as="article" className="p-5">
+                <Card
+                  as="article"
+                  interactive
+                  snowCap={alertCaps[index % alertCaps.length]}
+                  className={`border-l-4 p-5 ${
+                    alert.severity === 'critical'
+                      ? 'border-l-danger-500'
+                      : alert.severity === 'warning'
+                        ? 'border-l-amber-500'
+                        : 'border-l-sky-500'
+                  }`}
+                >
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div>
                       <div className="flex flex-wrap items-center gap-2">
@@ -100,7 +119,7 @@ export function AlertsPage() {
                               ? 'red'
                               : alert.severity === 'warning'
                                 ? 'amber'
-                                : 'neutral'
+                                : 'blue'
                           }
                         >
                           {alert.severity === 'critical' ? (
@@ -127,7 +146,9 @@ export function AlertsPage() {
                     </div>
                   </div>
 
-                  <p className="mt-3 rounded-2xl bg-cream-100 p-3.5 text-sm">{alert.message}</p>
+                  <p className="mt-3 whitespace-pre-line rounded-2xl bg-cream-100 p-3.5 text-sm">
+                    {formatAlertMessage(alert, t)}
+                  </p>
 
                   <dl className="mt-4 grid gap-3 text-sm sm:grid-cols-2">
                     <div>

@@ -1,7 +1,9 @@
 import { lazy, Suspense } from 'react'
 import { Route, Routes } from 'react-router-dom'
 import { AppShell } from './components/AppShell'
+import { SnowfallOverlay } from './components/SnowfallOverlay'
 import { AppDataProvider } from './state/AppDataContext'
+import { ThemeProvider } from './state/ThemeContext'
 import { I18nProvider, useI18n } from './i18n'
 
 const LandingPage = lazy(() =>
@@ -43,24 +45,27 @@ function RouteFallback() {
 
 export default function App() {
   return (
-    <I18nProvider>
-      <AppDataProvider>
-        <Suspense fallback={<RouteFallback />}>
-          <Routes>
-            <Route path="/" element={<LandingPage />} />
-            <Route element={<AppShell />}>
-              <Route path="/dashboard" element={<DashboardPage />} />
-              <Route path="/fields" element={<FieldsPage />} />
-              <Route path="/fields/:fieldId" element={<FieldDetailPage />} />
-              <Route path="/forecast" element={<ForecastPage />} />
-              <Route path="/alerts" element={<AlertsPage />} />
-              <Route path="/family" element={<FamilyPage />} />
-              <Route path="/settings" element={<SettingsPage />} />
-              <Route path="*" element={<NotFoundPage />} />
-            </Route>
-          </Routes>
-        </Suspense>
-      </AppDataProvider>
-    </I18nProvider>
+    <ThemeProvider>
+      <I18nProvider>
+        <AppDataProvider>
+          <SnowfallOverlay />
+          <Suspense fallback={<RouteFallback />}>
+            <Routes>
+              <Route path="/" element={<LandingPage />} />
+              <Route element={<AppShell />}>
+                <Route path="/dashboard" element={<DashboardPage />} />
+                <Route path="/fields" element={<FieldsPage />} />
+                <Route path="/fields/:fieldId" element={<FieldDetailPage />} />
+                <Route path="/forecast" element={<ForecastPage />} />
+                <Route path="/alerts" element={<AlertsPage />} />
+                <Route path="/family" element={<FamilyPage />} />
+                <Route path="/settings" element={<SettingsPage />} />
+                <Route path="*" element={<NotFoundPage />} />
+              </Route>
+            </Routes>
+          </Suspense>
+        </AppDataProvider>
+      </I18nProvider>
+    </ThemeProvider>
   )
 }
