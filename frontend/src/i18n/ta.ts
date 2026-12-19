@@ -1,7 +1,7 @@
 import type { TranslationKey } from './en'
 
 export const ta: Record<TranslationKey, string> = {
-  'app.name': 'பலாசாதி',
+  'app.name': 'ஃபிராஸ்ட் கார்டியன்',
   'app.tagline': 'விவசாயக் குடும்பங்களுக்கான தெளிவான உறைபனி எச்சரிக்கைகள்',
   'app.skip': 'முதன்மை உள்ளடக்கத்திற்குச் செல்லவும்',
 

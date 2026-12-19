@@ -1,7 +1,7 @@
 import type { TranslationKey } from './en'
 
 export const pa: Record<TranslationKey, string> = {
-  'app.name': 'ਪਾਲਾਸਾਥੀ',
+  'app.name': 'ਫ੍ਰੌਸਟ ਗਾਰਡੀਅਨ',
   'app.tagline': 'ਕਿਸਾਨ ਪਰਿਵਾਰਾਂ ਲਈ ਸਾਫ਼ ਕੋਰੇ ਦੀ ਚੇਤਾਵਨੀ',
   'app.skip': 'ਮੁੱਖ ਸਮੱਗਰੀ ਤੇ ਜਾਓ',
 

@@ -1,6 +1,6 @@
 # Local backend setup (SAM, LocalStack, local API)
 
-PalaSaathi is **local-first** for the hackathon. No real AWS account, cloud deployment, or
+Frost Guardian is **local-first** for the hackathon. No real AWS account, cloud deployment, or
 billing is needed. This folder contains the SAM template, a LocalStack table setup script, and
 local event files for the scheduled handler.
 

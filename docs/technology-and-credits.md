@@ -1,4 +1,4 @@
-# PalaSaathi Technology and Credits
+# Frost Guardian Technology and Credits
 
 ## Product technology
 
@@ -49,7 +49,7 @@
 
 ## Development acknowledgements
 
-PalaSaathi received AI-assisted development support from GitHub Copilot, ChatGPT, Claude,
+Frost Guardian received AI-assisted development support from GitHub Copilot, ChatGPT, Claude,
 Codebuff and Antigravity. Those tools helped generate, inspect and revise code and documentation;
 the project team remains responsible for the implementation and verification claims.
 

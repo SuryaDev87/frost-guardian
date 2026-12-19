@@ -28,6 +28,6 @@ when added, must be stored privately and deleted after processing.
 
 ## Safety notice
 
-PalaSaathi provides advisory warnings from public forecast data. It is not a guarantee.
+Frost Guardian provides advisory warnings from public forecast data. It is not a guarantee.
 Crop damage thresholds in this repository are placeholders until verified against agricultural
 advisories. Do not rely on it for decisions without independent verification.

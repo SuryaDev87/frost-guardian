@@ -1,6 +1,6 @@
-# PalaSaathi Impact
+# Frost Guardian Impact
 
-PalaSaathi is designed to reduce the time between a meaningful forecast and a family's
+Frost Guardian is designed to reduce the time between a meaningful forecast and a family's
 protective decision. It does not claim to prevent crop damage or predict outcomes without
 evidence.
 
@@ -26,7 +26,7 @@ For a smallholder family, the useful question is not only “How cold might it g
 
 ## Potential value
 
-If a future field trial is conducted, PalaSaathi could help by:
+If a future field trial is conducted, Frost Guardian could help by:
 
 - Turning a field forecast into crop-specific guidance.
 - Repeating important risk checks through persistent reminders.
@@ -60,7 +60,7 @@ The current crop thresholds are provisional. They must not be presented as scien
 verified. The source inventory is maintained in
 [crop-rules-sources.md](crop-rules-sources.md).
 
-## What PalaSaathi does not claim
+## What Frost Guardian does not claim
 
 - It does not claim to prevent a known number of crop losses.
 - It does not claim forecast accuracy.

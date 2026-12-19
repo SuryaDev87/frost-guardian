@@ -314,7 +314,7 @@ def lambda_handler(event, context=None, store=None):
             field_id = payload.get("field_id") or None
             field_name = payload.get("field_name") or None
             message = payload.get("message") or (
-                "This is a test in-app notification from PalaSaathi. "
+                "This is a test in-app notification from Frost Guardian. "
                 "It was stored in the app inbox; no external message was sent."
             )
             record = core.create_notification(

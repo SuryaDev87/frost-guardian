@@ -1,5 +1,5 @@
 export const en = {
-  'app.name': 'PalaSaathi',
+  'app.name': 'Frost Guardian',
   'app.tagline': 'Clear frost warnings for farming families',
   'app.skip': 'Skip to main content',
 
@@ -58,7 +58,7 @@ export const en = {
   'landing.title': 'Know when frost can hurt your crop.',
   'landing.titleAccent': 'Act before the cold night.',
   'landing.subtitle':
-    'PalaSaathi checks the weather near your field, explains the frost risk in simple words, and tells your family when you may need a hand.',
+    'Frost Guardian checks the weather near your field, explains the frost risk in simple words, and tells your family when you may need a hand.',
   'landing.ctaPrimary': 'Open my dashboard',
   'landing.ctaSecondary': 'See how it works',
   'landing.trust': 'Works on a simple Android phone. No technical knowledge needed.',
@@ -82,14 +82,14 @@ export const en = {
     'The check uses your crop and growth stage, so the advice fits your field.',
   'landing.benefit3.title': 'Family always informed',
   'landing.benefit3.body':
-    'When you do not reply in time, PalaSaathi tells your family so someone can call you.',
+    'When you do not reply in time, Frost Guardian tells your family so someone can call you.',
   'landing.benefit4.title': 'Honest and careful',
   'landing.benefit4.body':
     'Borderline nights get a second check. Advice is a suggestion, never a promise.',
   'landing.how.eyebrow': 'How it works',
   'landing.how.title': 'From weather check to family alert',
   'landing.how.step1.title': '1. Check the sky',
-  'landing.how.step1.body': 'PalaSaathi reads the hourly weather near your field.',
+  'landing.how.step1.body': 'Frost Guardian reads the hourly weather near your field.',
   'landing.how.step2.title': '2. Check your crop',
   'landing.how.step2.body': 'It compares the forecast with your crop and growth stage.',
   'landing.how.step3.title': '3. Warn you simply',
@@ -98,7 +98,7 @@ export const en = {
   'landing.how.step4.body':
     'If there is no reply after the waiting time, your family gets a gentle alert.',
   'landing.disclaimer':
-    'PalaSaathi gives advisory early warnings from public weather forecasts. It cannot promise that frost will or will not happen. You always make the final decision.',
+    'Frost Guardian gives advisory early warnings from public weather forecasts. It cannot promise that frost will or will not happen. You always make the final decision.',
   'landing.footerNote': 'Built for farming families. Simple, private and clear.',
   'landing.footerPrivacy': 'Privacy',
   'landing.footerSettings': 'Settings',
@@ -157,7 +157,7 @@ export const en = {
   'decision.ignore': 'No warning needed',
 
   'fields.title': 'My fields',
-  'fields.subtitle': 'Every field you want PalaSaathi to watch.',
+  'fields.subtitle': 'Every field you want Frost Guardian to watch.',
   'fields.add': 'Add field',
   'fields.emptyTitle': 'No fields yet',
   'fields.emptyBody': 'Add your first field to start watching the weather.',
@@ -309,12 +309,12 @@ export const en = {
   'settings.helpTitle': 'Help and support',
   'settings.helpBody': 'For frost advice, contact your local agriculture officer or Krishi Vigyan Kendra. For a technical problem, keep this screen open and tell your family member.',
   'settings.privacyTitle': 'Privacy',
-  'settings.privacyBody': 'This frontend stores language, profile, preferences, demo state and unread alert marks in this browser. It does not store API keys or passwords. In connected mode it sends field, weather and alert requests to the configured PalaSaathi API; the backend may call Open-Meteo, Google Gemini (only when you press Explain with AI) and WhatsApp (only when configured). Demo mode sends nothing over the network. Location search uses Open-Meteo geocoding and reverse location names use BigDataCloud when available.',
+  'settings.privacyBody': 'This frontend stores language, profile, preferences, demo state and unread alert marks in this browser. It does not store API keys or passwords. In connected mode it sends field, weather and alert requests to the configured Frost Guardian API; the backend may call Open-Meteo, Google Gemini (only when you press Explain with AI) and WhatsApp (only when configured). Demo mode sends nothing over the network. Location search uses Open-Meteo geocoding and reverse location names use BigDataCloud when available.',
   'settings.aboutTitle': 'About the warnings',
-  'settings.aboutBody': 'Crop harm temperatures are provisional until verified with ICAR or state agriculture advisories. PalaSaathi gives general advice, not expert advice and not a guarantee.',
+  'settings.aboutBody': 'Crop harm temperatures are provisional until verified with ICAR or state agriculture advisories. Frost Guardian gives general advice, not expert advice and not a guarantee.',
   'settings.dataMode': 'Data source',
   'settings.dataModeDemo': 'Demo data (simulated)',
-  'settings.dataModeApi': 'Connected PalaSaathi service',
+  'settings.dataModeApi': 'Connected Frost Guardian service',
 
   'notFound.title': 'Page not found',
   'notFound.body': 'This page does not exist. Go back to the overview.',
@@ -470,7 +470,7 @@ export const en = {
   "notifications.unavailableTitle": "Weather update unavailable",
   "notifications.unavailableMessage": "Weather data is unavailable for this field, so frost risk was not evaluated. Do not assume the crop is safe.",
   "notifications.testItemTitle": "Test notification",
-  "notifications.testItemMessage": "In-app test notification saved to your PalaSaathi dashboard inbox.",
+  "notifications.testItemMessage": "In-app test notification saved to your Frost Guardian dashboard inbox.",
   "alerts.channel.inApp": "Web dashboard inbox",
   "alerts.channel.demoOutbox": "Demo inbox (simulated)",
   "alerts.channel.localOutbox": "Local outbox (simulated)",
@@ -493,7 +493,7 @@ export const en = {
   "ai.demoExplanation": "This is a simulated demo explanation{question}. Connect the backend with Gemini, Ollama, or Bedrock for real AI explanations. The risk level always comes from deterministic crop rules.",
   "ai.sourceLabel": "Strands AI explanation. Deterministic crop rules decide risk and alerts.",
   "ai.demoSourceLabel": "Simulated demo explanation (not generated by an AI model).",
-  "auth.signInTitle": "Sign in to PalaSaathi",
+  "auth.signInTitle": "Sign in to Frost Guardian",
   "auth.signInSub": "Sign in with your name, email, or mobile number to view your fields and inbox alerts.",
   "auth.signUpTitle": "Create your account",
   "auth.signUpSub": "Your account is saved in DynamoDB so your fields and alerts stay private to your ID.",

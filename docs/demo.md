@@ -1,4 +1,4 @@
-# PalaSaathi Demo Guide
+# Frost Guardian Demo Guide
 
 The demonstration should be completed in three minutes and make it clear what is live, simulated
 and not yet deployed.
@@ -10,7 +10,7 @@ Start with one field and one cold night:
 > A flowering crop can face meaningful frost damage overnight. A generic temperature forecast
 > does not know the crop, the field or who should respond if the farmer does not acknowledge.
 
-Show that PalaSaathi treats weather, crop stage and family follow-up as one workflow.
+Show that Frost Guardian treats weather, crop stage and family follow-up as one workflow.
 
 ## 0:25-0:55 — Register the field
 
@@ -71,7 +71,7 @@ demo state and label it as an accelerated demonstration.
 
 Show the architecture diagram and end with:
 
-> PalaSaathi has working Lambda-compatible handlers, local persistence, a SAM design, Open-Meteo
+> Frost Guardian has working Lambda-compatible handlers, local persistence, a SAM design, Open-Meteo
 > integration and a Strands agent. AWS resources are not represented as deployed, and live
 > WhatsApp/AI credentials were not confirmed unless the team demonstrates them on screen.
 

@@ -1,6 +1,6 @@
-# PalaSaathi frontend
+# Frost Guardian frontend
 
-The farmer and family interface for PalaSaathi. It shows a plain-language frost status, the
+The farmer and family interface for Frost Guardian. It shows a plain-language frost status, the
 reason for the result, a suggested action, the hourly forecast, alert history and family
 escalation in English and Hindi.
 

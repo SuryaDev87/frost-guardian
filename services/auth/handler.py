@@ -1,4 +1,4 @@
-"""AWS Lambda entry point for PalaSaathi user authentication.
+"""AWS Lambda entry point for Frost Guardian user authentication.
 
 POST  /auth/signup  register with name, email, mobile, password
 POST  /auth/login   log in using name, email, or mobile + password

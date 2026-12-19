@@ -1,7 +1,7 @@
 import type { TranslationKey } from './en'
 
 export const gu: Record<TranslationKey, string> = {
-  'app.name': 'પાલાસાથી',
+  'app.name': 'ફ્રોસ્ટ ગાર્ડિયન',
   'app.tagline': 'ખેડૂત પરિવારો માટે સ્પષ્ટ હિમ ચેતવણીઓ',
   'app.skip': 'મુખ્ય સામગ્રી પર જાઓ',
 

@@ -1,6 +1,6 @@
-# PalaSaathi
+# Frost Guardian
 
-**PalaSaathi is a field-specific frost early-warning and family-escalation system for Indian farming families.**
+**Frost Guardian is a field-specific frost early-warning and family-escalation system for Indian farming families.**
 
 > पाला आए उससे पहले, परिवार को खबर मिले।  
 > Know the frost risk before it reaches the crop, and make sure the family knows it arrived.
@@ -18,7 +18,7 @@ A cold night can damage a flowering or young crop in hours. A general weather ap
 often not enough: it does not know the crop, its growth stage, the field location, or who should
 be contacted when a farmer does not reply.
 
-PalaSaathi starts with one field and one moment: **what is the risk tonight, what should the farmer
+Frost Guardian starts with one field and one moment: **what is the risk tonight, what should the farmer
 do, and did the warning reach the family?**
 
 ## Who it is for
@@ -51,9 +51,9 @@ they are reviewed.
 The implementation is available locally. AWS resources, live WhatsApp delivery and live AI
 credentials have not been assumed as working.
 
-## Why PalaSaathi is different
+## Why Frost Guardian is different
 
-| Capability | PalaSaathi |
+| Capability | Frost Guardian |
 |---|---|
 | Weather location | One forecast per registered field |
 | Risk decision | Crop and growth-stage aware deterministic rules |
@@ -176,7 +176,7 @@ npm run build
 ## Safety and limits
 
 - Crop thresholds are **provisional** and are not expert-validated.
-- PalaSaathi provides advisory warnings, not crop-loss predictions or guarantees.
+- Frost Guardian provides advisory warnings, not crop-loss predictions or guarantees.
 - A missing forecast or evaluation is shown as unavailable, never safe.
 - WhatsApp `sent` means provider acceptance; it does not prove physical delivery.
 - Live Web, AWS, WhatsApp and AI provider validation still require credentials and deployment.
@@ -198,7 +198,7 @@ events/            scheduled-event examples
 ## Development credits
 
 The implementation uses AI-assisted development tools, including GitHub Copilot, ChatGPT, Claude,
-Codebuff and Antigravity. These tools assisted development; PalaSaathi's product behavior is
+Codebuff and Antigravity. These tools assisted development; Frost Guardian's product behavior is
 implemented and reviewed in the repository. The runtime product separately uses Strands Agents
 and a configured Ollama, Gemini or Bedrock model.
 

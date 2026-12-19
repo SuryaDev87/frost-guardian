@@ -1,11 +1,11 @@
-# PalaSaathi AWS Implementation
+# Frost Guardian AWS Implementation
 
-PalaSaathi is designed for AWS serverless operation and is also runnable locally. The repository
+Frost Guardian is designed for AWS serverless operation and is also runnable locally. The repository
 contains the infrastructure and handler code, but it does not claim a live AWS deployment.
 
 ## Services
 
-| AWS service | Implementation in PalaSaathi |
+| AWS service | Implementation in Frost Guardian |
 |---|---|
 | AWS Lambda | Python handlers for auth, forecast, risk, fields, notifications and scheduled actions |
 | Amazon API Gateway HTTP API | Public and authenticated routes described in `contracts/openapi.yaml` |

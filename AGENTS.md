@@ -4,7 +4,7 @@ Instructions for AI coding agents (and humans in a hurry) working on this reposi
 
 ## What this project is
 
-PalaSaathi is a microservice-style Python project. An agent warns a farmer of frost in Hindi
+Frost Guardian is a microservice-style Python project. An agent warns a farmer of frost in Hindi
 and escalates to their child if there is no reply. Goal for the hackathon: **one flow that works
 end to end**, clearly built on AWS tools (Strands Agents, SAM, Lambda, DynamoDB).
 

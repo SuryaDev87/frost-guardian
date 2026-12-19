@@ -1,6 +1,6 @@
-# PalaSaathi Architecture
+# Frost Guardian Architecture
 
-PalaSaathi is a microservice-style Python backend with a React dashboard. It has two modes:
+Frost Guardian is a microservice-style Python backend with a React dashboard. It has two modes:
 a local demo that requires no credentials, and a connected service mode backed by the same
 handlers and contracts.
 

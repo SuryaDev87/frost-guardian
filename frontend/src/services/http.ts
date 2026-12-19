@@ -20,7 +20,7 @@ import type {
 } from './types'
 
 /**
- * HTTP adapter for the PalaSaathi API (contracts/openapi.yaml).
+ * HTTP adapter for the Frost Guardian API (contracts/openapi.yaml).
  * Endpoints used: GET/POST/PATCH /fields, GET /forecast, POST /risk/evaluate,
  * POST /risk-evaluations, GET /alerts, POST /alerts/{id}/ack. No secrets belong in this file.
  */

@@ -1,7 +1,7 @@
 import type { TranslationKey } from './en'
 
 export const ml: Record<TranslationKey, string> = {
-  'app.name': 'പാലാസാതി',
+  'app.name': 'ഫ്രോസ്റ്റ് ഗാർഡിയൻ',
   'app.tagline': 'കർഷക കുടുംബങ്ങൾക്ക് വ്യക്തമായ മഞ്ഞ് മുന്നറിയിപ്പുകൾ',
   'app.skip': 'പ്രധാന ഉള്ളടക്കത്തിലേക്ക് പോകുക',
 
