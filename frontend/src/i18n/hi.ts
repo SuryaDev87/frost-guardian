@@ -1,7 +1,7 @@
 import type { TranslationKey } from './en'
 
 export const hi: Record<TranslationKey, string> = {
-  'app.name': 'फ्रॉस्ट गार्डियन',
+  'app.name': 'पालासाथी',
   'app.tagline': 'किसान परिवारों के लिए साफ पाले की चेतावनी',
   'app.skip': 'मुख्य सामग्री पर जाएँ',
 
@@ -60,7 +60,7 @@ export const hi: Record<TranslationKey, string> = {
   'landing.title': 'जानें कब पाला आपकी फसल को नुकसान पहुँचा सकता है।',
   'landing.titleAccent': 'ठंडी रात से पहले कदम उठाएँ।',
   'landing.subtitle':
-    'फ्रॉस्ट गार्डियन आपके खेत के पास का मौसम देखता है, पाले का खतरा आसान शब्दों में समझाता है, और जरूरत पर आपके परिवार को बताता है।',
+    'पालासाथी आपके खेत के पास का मौसम देखता है, पाले का खतरा आसान शब्दों में समझाता है, और जरूरत पर आपके परिवार को बताता है।',
   'landing.ctaPrimary': 'मेरा डैशबोर्ड खोलें',
   'landing.ctaSecondary': 'यह कैसे काम करता है',
   'landing.trust': 'आसान एंड्रॉइड फोन पर चलता है। तकनीकी जानकारी की जरूरत नहीं।',
@@ -83,14 +83,14 @@ export const hi: Record<TranslationKey, string> = {
   'landing.benefit2.body': 'जाँच आपकी फसल और बढ़वार अवस्था देखती है, ताकि सलाह आपके खेत के लिए सही हो।',
   'landing.benefit3.title': 'परिवार को हमेशा खबर',
   'landing.benefit3.body':
-    'समय पर जवाब न मिले तो फ्रॉस्ट गार्डियन आपके परिवार को बताता है, ताकि कोई फोन कर सके।',
+    'समय पर जवाब न मिले तो पालासाथी आपके परिवार को बताता है, ताकि कोई फोन कर सके।',
   'landing.benefit4.title': 'ईमानदार और सतर्क',
   'landing.benefit4.body':
     'सीमा वाली रातों में दूसरी जाँच होती है। सलाह एक सुझाव है, कोई वादा नहीं।',
   'landing.how.eyebrow': 'यह कैसे काम करता है',
   'landing.how.title': 'मौसम की जाँच से परिवार की चेतावनी तक',
   'landing.how.step1.title': '1. आसमान देखें',
-  'landing.how.step1.body': 'फ्रॉस्ट गार्डियन आपके खेत के पास का हर घंटे का मौसम पढ़ता है।',
+  'landing.how.step1.body': 'पालासाथी आपके खेत के पास का हर घंटे का मौसम पढ़ता है।',
   'landing.how.step2.title': '2. फसल देखें',
   'landing.how.step2.body': 'यह मौसम का अनुमान आपकी फसल और बढ़वार अवस्था से मिलाता है।',
   'landing.how.step3.title': '3. आसान चेतावनी',
@@ -99,7 +99,7 @@ export const hi: Record<TranslationKey, string> = {
   'landing.how.step4.body':
     'इंतजार के समय तक जवाब न आए तो आपके परिवार को एक सौम्य चेतावनी मिलती है।',
   'landing.disclaimer':
-    'फ्रॉस्ट गार्डियन सार्वजनिक मौसम अनुमान से सलाह देता है। यह वादा नहीं कर सकता कि पाला पड़ेगा या नहीं। अंतिम फैसला हमेशा आपका है।',
+    'पालासाथी सार्वजनिक मौसम अनुमान से सलाह देता है। यह वादा नहीं कर सकता कि पाला पड़ेगा या नहीं। अंतिम फैसला हमेशा आपका है।',
   'landing.footerNote': 'किसान परिवारों के लिए बना। आसान, निजी और साफ।',
   'landing.footerPrivacy': 'निजता',
   'landing.footerSettings': 'सेटिंग्स',
@@ -160,7 +160,7 @@ export const hi: Record<TranslationKey, string> = {
   'decision.ignore': 'चेतावनी की जरूरत नहीं',
 
   'fields.title': 'मेरे खेत',
-  'fields.subtitle': 'हर खेत जिस पर फ्रॉस्ट गार्डियन नजर रखेगा।',
+  'fields.subtitle': 'हर खेत जिस पर पालासाथी नजर रखेगा।',
   'fields.add': 'खेत जोड़ें',
   'fields.emptyTitle': 'अभी कोई खेत नहीं',
   'fields.emptyBody': 'मौसम देखना शुरू करने के लिए पहला खेत जोड़ें।',
@@ -197,8 +197,6 @@ export const hi: Record<TranslationKey, string> = {
   'fields.formChildError': 'कृपया अपना नाम लिखें।',
   'fields.formPhone': 'परिवार का संपर्क नंबर',
   'fields.formPhoneHelp': 'देश कोड लिखें, जैसे +91। WhatsApp सेट होने और अनुमति मिलने पर ही पाले की चेतावनी के लिए उपयोग होगा।',
-  'fields.formTelegram': 'टेलीग्राम चैट आईडी',
-  'fields.formTelegramHelp': 'वैकल्पिक। तभी जरूरी जब परिवार टेलीग्राम इस्तेमाल करता हो।',
   'fields.formSubmit': 'खेत सहेजें',
   'fields.formSaving': 'सहेजा जा रहा है…',
   'fields.formError': 'खेत सहेजा नहीं जा सका।',
@@ -274,8 +272,6 @@ export const hi: Record<TranslationKey, string> = {
   'family.phone': 'संपर्क नंबर',
   'family.phoneNone': 'कोई संपर्क नंबर नहीं',
   'family.phoneEdit': 'संपर्क नंबर',
-  'family.telegram': 'टेलीग्राम चैट आईडी',
-  'family.telegramNone': 'तय नहीं है',
   'family.ackTitle': 'पुष्टि की स्थिति',
   'family.ackStatus': 'अभी की स्थिति',
   'family.ackSimulated': 'डेमो स्थिति: नकली जवाब का इंतजार।',
@@ -285,7 +281,6 @@ export const hi: Record<TranslationKey, string> = {
   'family.howStep1': 'पाले की चेतावनी पहले माता-पिता को भेजी जाती है।',
   'family.howStep2': 'परिवार जवाब के समय का इंतजार करता है। आम समय 45 मिनट है।',
   'family.howStep3': 'समय बाद जवाब न आए तो बच्चे को माता-पिता को फोन करने के लिए कहा जाता है।',
-  'family.howNote': 'इस स्क्रीन से कोई फोन कॉल, SMS या टेलीग्राम संदेश नहीं भेजा जाता।',
   'family.prefsTitle': 'सूचना पसंद',
   'family.prefsSub': 'केवल इस डिवाइस पर सहेजी जाती है। ये बैकएंड भेजना अभी नहीं बदलतीं।',
   'family.prefsAlerts': 'पाले की चेतावनियाँ',
@@ -317,12 +312,12 @@ export const hi: Record<TranslationKey, string> = {
   'settings.helpTitle': 'मदद और सहायता',
   'settings.helpBody': 'पाले की सलाह के लिए अपने स्थानीय कृषि अधिकारी या कृषि विज्ञान केंद्र से बात करें। तकनीकी समस्या पर यह स्क्रीन खुली रखें और परिवार के सदस्य को बताएँ।',
   'settings.privacyTitle': 'निजता',
-  'settings.privacyBody': 'यह फ्रंटएंड भाषा, प्रोफाइल, पसंद, डेमो स्थिति और पढ़ी हुई चेतावनियाँ इस ब्राउजर में रखता है। यह API कुंजी या पासवर्ड नहीं रखता। जुड़े मोड में यह खेत, मौसम और चेतावनी अनुरोध तय किए गए फ्रॉस्ट गार्डियन API को भेजता है; बैकएंड Open-Meteo, Google Gemini (सिर्फ AI से समझें दबाने पर) और WhatsApp (सेट होने पर) से बात कर सकता है। डेमो मोड कुछ भी नेटवर्क पर नहीं भेजता।',
+  'settings.privacyBody': 'यह फ्रंटएंड भाषा, प्रोफाइल, पसंद, डेमो स्थिति और पढ़ी हुई चेतावनियाँ इस ब्राउजर में रखता है। यह API कुंजी या पासवर्ड नहीं रखता। जुड़े मोड में यह खेत, मौसम और चेतावनी अनुरोध तय किए गए पालासाथी API को भेजता है; बैकएंड Open-Meteo, Google Gemini (सिर्फ AI से समझें दबाने पर) और WhatsApp (सेट होने पर) से बात कर सकता है। डेमो मोड कुछ भी नेटवर्क पर नहीं भेजता।',
   'settings.aboutTitle': 'चेतावनियों के बारे में',
-  'settings.aboutBody': 'फसल नुकसान के तापमान ICAR या राज्य कृषि सलाह से जाँचे जाने तक अस्थायी हैं। फ्रॉस्ट गार्डियन सामान्य सलाह देता है, विशेषज्ञ सलाह और गारंटी नहीं।',
+  'settings.aboutBody': 'फसल नुकसान के तापमान ICAR या राज्य कृषि सलाह से जाँचे जाने तक अस्थायी हैं। पालासाथी सामान्य सलाह देता है, विशेषज्ञ सलाह और गारंटी नहीं।',
   'settings.dataMode': 'डेटा स्रोत',
   'settings.dataModeDemo': 'डेमो डेटा (नकली)',
-  'settings.dataModeApi': 'जुड़ी हुई फ्रॉस्ट गार्डियन सेवा',
+  'settings.dataModeApi': 'जुड़ी हुई पालासाथी सेवा',
 
   'notFound.title': 'पेज नहीं मिला',
   'notFound.body': 'यह पेज मौजूद नहीं है। सारांश पर वापस जाएँ।',
@@ -483,7 +478,6 @@ export const hi: Record<TranslationKey, string> = {
   "alerts.channel.demoOutbox": "डेमो इनबॉक्स (नकली)",
   "alerts.channel.localOutbox": "लोकल आउटबॉक्स (नकली)",
   "alerts.channel.whatsapp": "व्हाट्सएप",
-  "alerts.channel.telegram": "टेलीग्राम",
   "alerts.escalationMessage": "{parent} ने आज रात की {crop} पाला चेतावनी का जवाब नहीं दिया (लगभग {time} बजे {temp})। कृपया उन्हें कॉल करें।",
   "risk.level.low": "कम",
   "risk.level.moderate": "मध्यम",

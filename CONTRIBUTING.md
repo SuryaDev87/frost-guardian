@@ -12,7 +12,7 @@ Hackathon, and it is meant to be easy to join.
 
 ## Workflow
 
-1. Create a branch from `main`: `feat/telegram-sender`, `fix/escalation-timeout`, `docs/setup`.
+1. Create a branch from `main`: `feat/notifier`, `fix/escalation-timeout`, `docs/setup`.
 2. Make small, focused changes with tests.
 3. Run `python -m pytest` and `ruff check . && ruff format .`.
 4. Open a pull request using the template. One reviewer approval, then merge.

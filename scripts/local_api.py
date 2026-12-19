@@ -1,4 +1,4 @@
-"""Run the Frost Guardian Lambda handlers as a local HTTP API (standard library only).
+"""Run the PalaSaathi Lambda handlers as a local HTTP API (standard library only).
 
 Use this for local development without Docker, SAM, LocalStack, or AWS credentials:
     .venv\\Scripts\\python.exe scripts/local_api.py
@@ -360,7 +360,7 @@ def main() -> None:
         level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s"
     )
     server = ThreadingHTTPServer((HOST, PORT), Handler)
-    print(f"Frost Guardian local API listening on http://{HOST}:{PORT}")
+    print(f"PalaSaathi local API listening on http://{HOST}:{PORT}")
     try:
         server.serve_forever()
     except KeyboardInterrupt:

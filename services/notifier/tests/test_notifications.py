@@ -14,8 +14,6 @@ FIELD = {
     "parent_name": "Papa",
     "crop": "mustard",
     "stage": "flowering",
-    "parent_chat_id": "111",
-    "child_chat_id": "222",
 }
 RISK = {
     "score": 95,

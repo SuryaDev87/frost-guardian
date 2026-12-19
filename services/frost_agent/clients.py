@@ -404,7 +404,7 @@ def create_test_notification(
         title="Test notification",
         message=message
         or (
-            "This is a test in-app notification from Frost Guardian. "
+            "This is a test in-app notification from PalaSaathi. "
             "It was stored in the app inbox; no external message was sent."
         ),
         field_name=field_name,

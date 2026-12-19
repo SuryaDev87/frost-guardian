@@ -28,8 +28,6 @@ export interface Field {
   lon: number
   location_name?: string
   language?: string
-  parent_chat_id?: string
-  child_chat_id?: string
   contact_phone?: string
   child_phone?: string
   whatsapp_consent?: boolean
@@ -47,7 +45,6 @@ export interface FieldInput {
   contact_phone?: string
   child_phone?: string
   whatsapp_consent?: boolean
-  child_chat_id?: string
 }
 
 export interface ForecastHour {
@@ -135,8 +132,6 @@ export interface FieldUpdate {
   contact_phone?: string
   child_phone?: string
   whatsapp_consent?: boolean
-  parent_chat_id?: string
-  child_chat_id?: string
 }
 
 export type DeliveryState =

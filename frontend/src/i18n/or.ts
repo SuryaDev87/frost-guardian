@@ -1,7 +1,7 @@
 import type { TranslationKey } from './en'
 
 export const or: Record<TranslationKey, string> = {
-  'app.name': 'ଫ୍ରଷ୍ଟ ଗାର୍ଡିଆନ୍',
+  'app.name': 'ପାଲାସାଥି',
   'app.tagline': 'ଚାଷୀ ପରିବାର ପାଇଁ ସ୍ପଷ୍ଟ ତୁଷାରପାତ ସତର୍କତା',
   'app.skip': 'ମୁଖ୍ୟ ବିଷୟବସ୍ତୁକୁ ଯାଆନ୍ତୁ',
 
@@ -204,8 +204,6 @@ export const or: Record<TranslationKey, string> = {
   'fields.formChildError': 'ଦୟାକରି ଆପଣଙ୍କ ନାମ ଲେଖନ୍ତୁ।',
   'fields.formPhone': 'ପରିବାର ଯୋଗାଯୋଗ ନମ୍ବର',
   'fields.formPhoneHelp': 'ଜମି ସହିତ ସେଭ୍ ହୁଏ। ସେବା ଏପର୍ଯ୍ୟନ୍ତ SMS କିମ୍ବା କଲ୍ ପଠାଏ ନାହିଁ।',
-  'fields.formTelegram': 'ଟେଲିଗ୍ରାମ୍ ଚାଟ୍ ଆଇଡି',
-  'fields.formTelegramHelp': 'ଇଚ୍ଛାଧୀନ। ପରିବାର ଟେଲିଗ୍ରାମ୍ ବ୍ୟବହାର କଲେ ଆବଶ୍ୟକ।',
   'fields.formSubmit': 'ଜମି ସେଭ୍ କରନ୍ତୁ',
   'fields.formSaving': 'ସେଭ୍ ହେଉଛି…',
   'fields.formError': 'ଜମି ସେଭ୍ ହୋଇପାରିଲା ନାହିଁ।',
@@ -287,8 +285,6 @@ export const or: Record<TranslationKey, string> = {
   'family.phone': 'ଯୋଗାଯୋଗ ନମ୍ବର',
   'family.phoneNone': 'କୌଣସି ନମ୍ବର ସେଭ୍ ନାହିଁ',
   'family.phoneEdit': 'ଯୋଗାଯୋଗ ନମ୍ବର',
-  'family.telegram': 'ଟେଲିଗ୍ରାମ୍ ଚାଟ୍ ଆଇଡି',
-  'family.telegramNone': 'ସେଟ୍ ହୋଇନାହିଁ',
   'family.ackTitle': 'ନିଶ୍ଚିତକରଣ ସ୍ଥିତି',
   'family.ackStatus': 'ବର୍ତ୍ତମାନ ସ୍ଥିତି',
   'family.ackSimulated': 'ଡେମୋ ସ୍ଥିତି: ନକଲି ଉତ୍ତରକୁ ଅପେକ୍ଷା।',
@@ -298,7 +294,6 @@ export const or: Record<TranslationKey, string> = {
   'family.howStep1': 'ପ୍ରଥମେ ଅଭିଭାବକଙ୍କୁ ତୁଷାର ସତର୍କତା ପଠାଯାଏ।',
   'family.howStep2': 'ଉତ୍ତର ପାଇଁ ୪୫ ମିନିଟ୍ ଅପେକ୍ଷା କରାଯାଏ।',
   'family.howStep3': 'ଉତ୍ତର ନ ମିଳିଲେ ଅଭିଭାବକଙ୍କୁ ଫୋନ୍ କରିବାକୁ କୁହାଯାଏ।',
-  'family.howNote': 'ଏହି ସ୍କ୍ରିନରୁ କୌଣସି କଲ୍, SMS କିମ୍ବା ଟେଲିଗ୍ରାମ୍ ପଠାଯାଏ ନାହିଁ।',
   'family.prefsTitle': 'ବିଜ୍ଞପ୍ତି ପସନ୍ଦ',
   'family.prefsSub': 'କେବଳ ଏହି ଡିଭାଇସରେ ସେଭ୍ ହୁଏ।',
   'family.prefsAlerts': 'ତୁଷାର ସତର୍କତା',
@@ -472,7 +467,6 @@ export const or: Record<TranslationKey, string> = {
   "alerts.channel.demoOutbox": "ଡେମୋ ଇନବକ୍ସ (ନମୁନା)",
   "alerts.channel.localOutbox": "ଲୋକାଲ୍ ଆଉଟବକ୍ସ (ନମୁନା)",
   "alerts.channel.whatsapp": "ୱାଟସ୍ଆପ୍",
-  "alerts.channel.telegram": "ଟେଲିଗ୍ରାମ୍",
   "alerts.escalationMessage": "{parent} ଆଜି ରାତିର {crop} କାକର ସତର୍କତାର ଉତ୍ତର ଦେଇନାହାନ୍ତି ({time} ରେ {temp})। ଦୟାକରି କଲ୍ କରନ୍ତୁ।",
   "risk.level.low": "କମ୍",
   "risk.level.moderate": "ମଧ୍ୟମ",

@@ -73,7 +73,6 @@ export function channelLabel(t: (key: TranslationKey) => string, channel: string
   }
   if (normalized.includes('outbox')) return t('alerts.channel.localOutbox')
   if (normalized.includes('whatsapp')) return t('alerts.channel.whatsapp')
-  if (normalized.includes('telegram')) return t('alerts.channel.telegram')
   return channel
 }
 

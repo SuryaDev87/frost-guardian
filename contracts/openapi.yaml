@@ -1,6 +1,6 @@
 openapi: 3.0.3
 info:
-  title: Frost Guardian API
+  title: PalaSaathi API
   version: 0.4.0
   description: >
     HTTP contracts between services. The agent talks to these endpoints in cloud mode
@@ -590,8 +590,6 @@ components:
           type: boolean
           default: false
           description: Must be true before WhatsApp messages are sent for this field.
-        parent_chat_id: { type: string, description: Legacy Telegram adapter only }
-        child_chat_id: { type: string, description: Legacy Telegram adapter only }
     Field:
       allOf:
         - $ref: "#/components/schemas/FieldInput"
@@ -614,8 +612,6 @@ components:
         contact_phone: { type: string }
         child_phone: { type: string }
         whatsapp_consent: { type: boolean }
-        parent_chat_id: { type: string }
-        child_chat_id: { type: string }
     Forecast:
       type: object
       properties:
@@ -710,7 +706,6 @@ components:
           description: >
             sent means the provider accepted the message (WhatsApp returns a message id).
             delivered needs a delivery confirmation and is currently only set when a provider
-            confirms it directly (legacy Telegram ok=true).
         provider_message_id: { type: string, nullable: true }
         simulated: { type: boolean, description: True for local outbox, never a real delivery }
         acknowledgement_status: { type: string, enum: [pending, acknowledged] }

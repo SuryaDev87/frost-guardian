@@ -1,7 +1,7 @@
 import type { TranslationKey } from './en'
 
 export const mr: Record<TranslationKey, string> = {
-  'app.name': 'फ्रॉस्ट गार्डियन',
+  'app.name': 'पालासाथी',
   'app.tagline': 'शेतकरी कुटुंबांसाठी स्पष्ट दव/थंडीचा इशारा',
   'app.skip': 'मुख्य मजकुराकडे जा',
 
@@ -61,7 +61,7 @@ export const mr: Record<TranslationKey, string> = {
   'landing.title': 'दव तुमच्या पिकाचे कधी नुकसान करू शकते ते जाणा.',
   'landing.titleAccent': 'थंड रात्रीपूर्वी पाऊल उचला.',
   'landing.subtitle':
-    'फ्रॉस्ट गार्डियन तुमच्या शेताजवळचे हवामान तपासतो, सोप्या शब्दांत धोका सांगतो आणि गरज भासल्यास कुटुंबाला कळवतो.',
+    'पालासाथी तुमच्या शेताजवळचे हवामान तपासतो, सोप्या शब्दांत धोका सांगतो आणि गरज भासल्यास कुटुंबाला कळवतो.',
   'landing.ctaPrimary': 'माझा डॅशबोर्ड उघडा',
   'landing.ctaSecondary': 'हे कसे काम करते',
   'landing.trust': 'साध्या अँड्रॉइड फोनवर चालते. तांत्रिक ज्ञानाची गरज नाही.',
@@ -95,7 +95,7 @@ export const mr: Record<TranslationKey, string> = {
   'landing.how.step4.title': '४. कुटुंबाला कळवा',
   'landing.how.step4.body': 'प्रतीक्षा वेळेनंतर उत्तर न आल्यास कुटुंबाला संदेश जातो.',
   'landing.disclaimer':
-    'फ्रॉस्ट गार्डियन सार्वजनिक हवामान अंदाजावरून सल्ला देतो. अंतिम निर्णय नेहमी तुमचाच असतो.',
+    'पालासाथी सार्वजनिक हवामान अंदाजावरून सल्ला देतो. अंतिम निर्णय नेहमी तुमचाच असतो.',
   'landing.footerNote': 'शेतकरी कुटुंबांसाठी बनवलेले. सोपे, खाजगी आणि स्पष्ट.',
   'landing.footerPrivacy': 'गोपनीयता',
   'landing.footerSettings': 'सेटिंग्ज',
@@ -153,7 +153,7 @@ export const mr: Record<TranslationKey, string> = {
   'decision.ignore': 'इशाऱ्याची गरज नाही',
 
   'fields.title': 'माझी शेते',
-  'fields.subtitle': 'फ्रॉस्ट गार्डियनने लक्ष ठेवावे असे प्रत्येक शेत.',
+  'fields.subtitle': 'पालासाथीने लक्ष ठेवावे असे प्रत्येक शेत.',
   'fields.add': 'शेत जोडा',
   'fields.delete': 'शेत हटवा',
   'fields.deleting': 'हटवत आहे…',
@@ -204,8 +204,6 @@ export const mr: Record<TranslationKey, string> = {
   'fields.formChildError': 'कृपया तुमचे नाव टाका.',
   'fields.formPhone': 'कुटुंबाचा संपर्क क्रमांक',
   'fields.formPhoneHelp': 'शेतासोबत जतन केला जातो. सेवा अद्याप SMS किंवा कॉल पाठवत नाही.',
-  'fields.formTelegram': 'टेलिग्राम चॅट आयडी',
-  'fields.formTelegramHelp': 'ऐच्छिक. कुटुंब टेलिग्राम वापरत असल्यास आवश्यक.',
   'fields.formSubmit': 'शेत जतन करा',
   'fields.formSaving': 'जतन होत आहे…',
   'fields.formError': 'शेत जतन करता आले नाही.',
@@ -287,8 +285,6 @@ export const mr: Record<TranslationKey, string> = {
   'family.phone': 'संपर्क क्रमांक',
   'family.phoneNone': 'क्रमांक जतन नाही',
   'family.phoneEdit': 'संपर्क क्रमांक',
-  'family.telegram': 'टेलिग्राम चॅट आयडी',
-  'family.telegramNone': 'सेट नाही',
   'family.ackTitle': 'पुष्टी स्थिती',
   'family.ackStatus': 'सध्याची स्थिती',
   'family.ackSimulated': 'डेमो स्थिती: नमुना उत्तराची प्रतीक्षा.',
@@ -298,7 +294,6 @@ export const mr: Record<TranslationKey, string> = {
   'family.howStep1': 'प्रथम पालकांना थंडीचा इशारा पाठवला जातो.',
   'family.howStep2': 'उत्तरासाठी ४५ मिनिटे प्रतीक्षा केली जाते.',
   'family.howStep3': 'उत्तर न आल्यास पालकांना फोन करण्यास सांगितले जाते.',
-  'family.howNote': 'या स्क्रीनवरून कॉल, SMS किंवा टेलिग्राम पाठवला जात नाही.',
   'family.prefsTitle': 'सूचना प्राधान्ये',
   'family.prefsSub': 'फक्त या डिव्हाइसवर जतन केले जातात.',
   'family.prefsAlerts': 'थंडीचे इशारे',
@@ -335,7 +330,7 @@ export const mr: Record<TranslationKey, string> = {
   'settings.aboutBody': 'ICAR सल्ल्याशी पडताळणी होईपर्यंत पीक नुकसान तापमाने तात्पुरती आहेत.',
   'settings.dataMode': 'डेटा स्रोत',
   'settings.dataModeDemo': 'डेमो डेटा (नमुना)',
-  'settings.dataModeApi': 'जोडलेली फ्रॉस्ट गार्डियन सेवा',
+  'settings.dataModeApi': 'जोडलेली पालासाथी सेवा',
 
   'notFound.title': 'पृष्ठ सापडले नाही',
   'notFound.body': 'हे पृष्ठ अस्तित्वात नाही. सारांशावर परत जा.',
@@ -467,12 +462,11 @@ export const mr: Record<TranslationKey, string> = {
   "notifications.unavailableTitle": "हवामान माहिती उपलब्ध नाही",
   "notifications.unavailableMessage": "या शेतासाठी हवामान डेटा उपलब्ध नाही, त्यामुळे धोका तपासता आला नाही. पीक सुरक्षित समजू नका.",
   "notifications.testItemTitle": "चाचणी सूचना",
-  "notifications.testItemMessage": "ही चाचणी सूचना तुमच्या फ्रॉस्ट गार्डियन डॅशबोर्ड इनबॉक्समध्ये जतन केली आहे.",
+  "notifications.testItemMessage": "ही चाचणी सूचना तुमच्या पालासाथी डॅशबोर्ड इनबॉक्समध्ये जतन केली आहे.",
   "alerts.channel.inApp": "वेब डॅशबोर्ड इनबॉक्स",
   "alerts.channel.demoOutbox": "डेमो इनबॉक्स (नमुना)",
   "alerts.channel.localOutbox": "लोकल आउटबॉक्स (नमुना)",
   "alerts.channel.whatsapp": "व्हॉट्सॲप",
-  "alerts.channel.telegram": "टेलिग्राम",
   "alerts.escalationMessage": "{parent} यांनी आज रात्रीच्या {crop} दव इशाऱ्याला उत्तर दिले नाही ({time} वाजता {temp}). कृपया कॉल करा.",
   "risk.level.low": "कमी",
   "risk.level.moderate": "मध्यम",
@@ -491,7 +485,7 @@ export const mr: Record<TranslationKey, string> = {
   "ai.demoExplanation": "हे नमुना डेमो स्पष्टीकरण आहे{question}. खऱ्या AI स्पष्टीकरणासाठी Gemini, Ollama किंवा Bedrock जोडा.",
   "ai.sourceLabel": "Strands AI स्पष्टीकरण. धोका पातळी पीक नियमांनुसारच ठरते.",
   "ai.demoSourceLabel": "नमुना डेमो स्पष्टीकरण (AI ने तयार केलेले नाही).",
-  "auth.signInTitle": "फ्रॉस्ट गार्डियनमध्ये साइन इन करा",
+  "auth.signInTitle": "पालासाथीमध्ये साइन इन करा",
   "auth.signInSub": "तुमची शेते आणि इनबॉक्स सूचना पाहण्यासाठी नाव, ईमेल किंवा मोबाईल नंबरने साइन इन करा.",
   "auth.signUpTitle": "तुमचे खाते तयार करा",
   "auth.signUpSub": "तुमची शेते आणि इशारे केवळ तुमच्या आयडीसाठी मर्यादित राहण्यासाठी खाते DynamoDB मध्ये जतन केले जाते.",

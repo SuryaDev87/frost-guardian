@@ -1,7 +1,7 @@
 import type { TranslationKey } from './en'
 
 export const ml: Record<TranslationKey, string> = {
-  'app.name': 'ഫ്രോസ്റ്റ് ഗാർഡിയൻ',
+  'app.name': 'പാലാസാതി',
   'app.tagline': 'കർഷക കുടുംബങ്ങൾക്ക് വ്യക്തമായ മഞ്ഞ് മുന്നറിയിപ്പുകൾ',
   'app.skip': 'പ്രധാന ഉള്ളടക്കത്തിലേക്ക് പോകുക',
 
@@ -204,8 +204,6 @@ export const ml: Record<TranslationKey, string> = {
   'fields.formChildError': 'നിങ്ങളുടെ പേര് നൽകുക.',
   'fields.formPhone': 'കുടുംബ ഫോൺ നമ്പർ',
   'fields.formPhoneHelp': 'കൃഷിയിടത്തോടൊപ്പം സേവ് ചെയ്യും. സേവനം ഇതുവരെ SMS/കോൾ അയക്കുന്നില്ല.',
-  'fields.formTelegram': 'ടെലിഗ്രാം ചാറ്റ് ഐഡി',
-  'fields.formTelegramHelp': 'ഐച്ഛികം. കുടുംബം ടെലിഗ്രാം ഉപയോഗിക്കുന്നുവെങ്കിൽ മാത്രം.',
   'fields.formSubmit': 'കൃഷിയിടം സേവ് ചെയ്യുക',
   'fields.formSaving': 'സേവ് ചെയ്യുന്നു…',
   'fields.formError': 'കൃഷിയിടം സേവ് ചെയ്യാനായില്ല.',
@@ -287,8 +285,6 @@ export const ml: Record<TranslationKey, string> = {
   'family.phone': 'ഫോൺ നമ്പർ',
   'family.phoneNone': 'നമ്പർ സേവ് ചെയ്തിട്ടില്ല',
   'family.phoneEdit': 'ഫോൺ നമ്പർ',
-  'family.telegram': 'ടെലിഗ്രാം ചാറ്റ് ഐഡി',
-  'family.telegramNone': 'സജ്ജീകരിച്ചിട്ടില്ല',
   'family.ackTitle': 'സ്ഥിരീകരണ നില',
   'family.ackStatus': 'നിലവിലെ അവസ്ഥ',
   'family.ackSimulated': 'ഡെമോ അവസ്ഥ: മാതൃകാ മറുപടിക്കായി കാത്തിരിക്കുന്നു.',
@@ -298,7 +294,6 @@ export const ml: Record<TranslationKey, string> = {
   'family.howStep1': 'ആദ്യം രക്ഷിതാവിന് മഞ്ഞ് മുന്നറിയിപ്പ് അയക്കും.',
   'family.howStep2': 'മറുപടിക്കായി 45 മിനിറ്റ് കാത്തിരിക്കും.',
   'family.howStep3': 'മറുപടിയില്ലെങ്കിൽ രക്ഷിതാവിനെ വിളിക്കാൻ മക്കളെ അറിയിക്കും.',
-  'family.howNote': 'ഈ സ്ക്രീനിൽ നിന്ന് കോൾ, SMS, ടെലിഗ്രാം എന്നിവ അയക്കില്ല.',
   'family.prefsTitle': 'അറിയിപ്പ് മുൻഗണനകൾ',
   'family.prefsSub': 'ഈ ഉപകരണത്തിൽ മാത്രം സേവ് ചെയ്യുന്നു.',
   'family.prefsAlerts': 'മഞ്ഞ് മുന്നറിയിപ്പുകൾ',
@@ -472,7 +467,6 @@ export const ml: Record<TranslationKey, string> = {
   "alerts.channel.demoOutbox": "ഡെമോ ഇൻബോക്സ് (മാതൃക)",
   "alerts.channel.localOutbox": "ലോക്കൽ ഔട്ട്‌ബോക്സ് (മാതൃക)",
   "alerts.channel.whatsapp": "വാട്സാപ്പ്",
-  "alerts.channel.telegram": "ടെലിഗ്രാം",
   "alerts.escalationMessage": "{parent} ഇന്നത്തെ {crop} മഞ്ഞ് മുന്നറിയിപ്പിന് മറുപടി നൽകിയില്ല ({time}-ന് {temp}). ദയവായി വിളിക്കുക.",
   "risk.level.low": "കുറവ്",
   "risk.level.moderate": "മിതമായത്",

@@ -1,7 +1,7 @@
 import type { TranslationKey } from './en'
 
 export const te: Record<TranslationKey, string> = {
-  'app.name': 'ఫ్రాస్ట్ గార్డియన్',
+  'app.name': 'పాలాసాథి',
   'app.tagline': 'రైతు కుటుంబాల కోసం స్పష్టమైన మంచు హెచ్చరికలు',
   'app.skip': 'ప్రధాన విషయానికి వెళ్ళండి',
 
@@ -204,8 +204,6 @@ export const te: Record<TranslationKey, string> = {
   'fields.formChildError': 'దయచేసి మీ పేరు నమోదు చేయండి.',
   'fields.formPhone': 'కుటుంబ ఫోన్ నంబర్',
   'fields.formPhoneHelp': 'పొలంతో పాటు సేవ్ చేయబడుతుంది. సేవ ఇంకా SMS లేదా కాల్ పంపదు.',
-  'fields.formTelegram': 'టెలిగ్రామ్ చాట్ ఐడి',
-  'fields.formTelegramHelp': 'ఐచ్ఛికం. కుటుంబం టెలిగ్రామ్ ఉపయోగిస్తే మాత్రమే అవసరం.',
   'fields.formSubmit': 'పొలాన్ని సేవ్ చేయండి',
   'fields.formSaving': 'సేవ్ చేస్తోంది…',
   'fields.formError': 'పొలాన్ని సేవ్ చేయలేకపోయాము.',
@@ -287,8 +285,6 @@ export const te: Record<TranslationKey, string> = {
   'family.phone': 'సంప్రదింపు నంబర్',
   'family.phoneNone': 'నంబర్ సేవ్ చేయబడలేదు',
   'family.phoneEdit': 'సంప్రదింపు నంబర్',
-  'family.telegram': 'టెలిగ్రామ్ చాట్ ఐడి',
-  'family.telegramNone': 'సెట్ చేయబడలేదు',
   'family.ackTitle': 'నిర్ధారణ స్థితి',
   'family.ackStatus': 'ప్రస్తుత స్థితి',
   'family.ackSimulated': 'డెమో స్థితి: నమూనా సమాధానం కోసం వేచి ఉంది.',
@@ -298,7 +294,6 @@ export const te: Record<TranslationKey, string> = {
   'family.howStep1': 'ముందుగా తల్లిదండ్రులకు మంచు హెచ్చరిక పంపబడుతుంది.',
   'family.howStep2': 'కుటుంబం సమాధానం కోసం 45 నిమిషాలు వేచి ఉంటుంది.',
   'family.howStep3': 'సమాధానం రాకపోతే తల్లిదండ్రులకు ఫోన్ చేయాలని పిల్లలకు సూచించబడుతుంది.',
-  'family.howNote': 'ఈ స్క్రీన్ నుండి ఫోన్ కాల్, SMS లేదా టెలిగ్రామ్ పంపబడవు.',
   'family.prefsTitle': 'నోటిఫికేషన్ ప్రాధాన్యతలు',
   'family.prefsSub': 'ఈ పరికరంలో మాత్రమే సేవ్ చేయబడతాయి.',
   'family.prefsAlerts': 'మంచు హెచ్చరికలు',
@@ -472,7 +467,6 @@ export const te: Record<TranslationKey, string> = {
   "alerts.channel.demoOutbox": "డెమో ఇన్‌బాక్స్ (నమూనా)",
   "alerts.channel.localOutbox": "లోకల్ అవుట్‌బాక్స్ (నమూనా)",
   "alerts.channel.whatsapp": "వాట్సాప్",
-  "alerts.channel.telegram": "టెలిగ్రామ్",
   "alerts.escalationMessage": "{parent} ఈ రాత్రి {crop} మంచు హెచ్చరికకు సమాధానం ఇవ్వలేదు ({time} వద్ద {temp}). దయచేసి కాల్ చేయండి.",
   "risk.level.low": "తక్కువ",
   "risk.level.moderate": "మధ్యస్థం",

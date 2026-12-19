@@ -77,16 +77,16 @@ describe('http adapter', () => {
           simulated: true,
         },
         {
-          id: 'al_telegram0000000',
+          id: 'al_outbox0000000',
           field_id: 'abc12345',
           decision: 'alert',
           created_at: '2026-12-17T13:00:00+00:00',
-          channel: 'telegram',
-          delivery_status: 'delivered',
+          channel: 'outbox',
+          delivery_status: 'queued',
           acknowledgement_status: 'pending',
           escalation_status: 'sent',
           message: 'Hindi alert',
-          simulated: false,
+          simulated: true,
         },
       ],
     })
@@ -99,7 +99,7 @@ describe('http adapter', () => {
     expect(feed.alerts[0].delivery).toBe('queued')
     expect(feed.alerts[0].acknowledgement).toBe('confirmed')
     expect(feed.alerts[0].escalation).toBe('not_needed')
-    expect(feed.alerts[1].delivery).toBe('delivered')
+    expect(feed.alerts[1].delivery).toBe('queued')
     expect(feed.alerts[1].acknowledgement).toBe('awaiting')
     expect(feed.alerts[1].escalation).toBe('escalated')
   })

@@ -492,7 +492,7 @@ describe('theme, fonts, multilingual selector, location, and enhanced controls',
 
     expect(await screen.findByText(/notification history/i)).toBeInTheDocument()
     expect(
-      await screen.findByText(/in-app test notification saved to your frost guardian dashboard inbox/i),
+      await screen.findByText(/in-app test notification saved to your palasaathi dashboard inbox/i),
     ).toBeInTheDocument()
 
     const ackButtons = await screen.findAllByRole('button', { name: /^acknowledge$/i })
@@ -504,7 +504,7 @@ describe('theme, fonts, multilingual selector, location, and enhanced controls',
     fireEvent.click(screen.getByRole('button', { name: /delete notification: test notification/i }))
     await screen.findByRole('button', { name: /clear all/i })
     expect(
-      screen.queryByText(/in-app test notification saved to your frost guardian dashboard inbox/i),
+      screen.queryByText(/in-app test notification saved to your palasaathi dashboard inbox/i),
     ).not.toBeInTheDocument()
   })
 

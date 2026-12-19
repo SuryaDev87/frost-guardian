@@ -72,7 +72,7 @@ def build_prompt(field: dict, saved_evaluation: dict | None, language: str, ques
     language_name = LANGUAGE_NAMES.get(language, "English")
     question_line = question.strip()[:300] if question else "Explain the frost risk simply."
     return (
-        "Explain this Frost Guardian evaluation for a farmer. Use ONLY the data below. "
+        "Explain this PalaSaathi evaluation for a farmer. Use ONLY the data below. "
         "Do not call external tools, do not ask for a field ID, and do not invent temperatures, "
         "scores or field details. The deterministic risk engine decides the risk level; you only "
         "explain it. Say clearly that thresholds are provisional and guidance is not a guarantee. "
@@ -152,7 +152,7 @@ def explain_field(
             callback_handler=None,
             tools=[],
             system_prompt=(
-                "You are Frost Guardian's explanation assistant. Summarize the deterministic "
+                "You are PalaSaathi's explanation assistant. Summarize the deterministic "
                 "frost evaluation JSON provided by the user clearly and practically. Never look "
                 "up fields or invent numbers."
             ),

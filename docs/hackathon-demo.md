@@ -18,7 +18,6 @@
 | Alert deduplication and idempotent escalation | Yes | pytest workflow + scheduled handler repeat tests | Tested |
 | WhatsApp provider abstraction (Meta Cloud API) | Yes | Mocked HTTP tests: success, consent, missing config, rate limit, template, escalation | Live delivery NOT verified |
 | WhatsApp consent enforcement | Yes | pytest consent test + field validation tests | Tested |
-| Telegram kept as legacy adapter | Yes | Existing test; docs relabelled | Not production channel |
 | Family escalation after wait period | Yes | pytest alert workflow + scheduled handler | Tested locally |
 | Persistent storage across restarts | Yes | pytest local store + mocked DynamoDB tests | Local verified; DynamoDB mock only |
 | Strands agent + Gemini provider | Yes | Mocked pytest; earlier manual Gemini run recorded in PROGRESS.md | Live Gemini not re-tested here |

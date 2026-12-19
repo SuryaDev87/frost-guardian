@@ -1,6 +1,6 @@
 # Local backend setup (SAM, LocalStack, local API)
 
-Frost Guardian is **local-first** for the hackathon. No real AWS account, cloud deployment, or
+PalaSaathi is **local-first** for the hackathon. No real AWS account, cloud deployment, or
 billing is needed. This folder contains the SAM template, a LocalStack table setup script, and
 local event files for the scheduled handler.
 
@@ -98,8 +98,7 @@ sam local start-api -t infra\template.yaml --env-vars infra\env.local.json --por
 ```
 
 `infra/env.local.json` uses `host.docker.internal:4566` so containers can reach LocalStack on
-Windows. Adjust it if you use another Docker setup. Do not put real AWS keys or a real Telegram
-token in this file.
+Windows. Adjust it if you use another Docker setup. Do not put real AWS keys in this file.
 
 Invoke the EventBridge-style scheduled handler locally:
 
@@ -120,8 +119,6 @@ periodic checks and escalation processing.
 - `FG_NOTIFY_CHANNEL=outbox` writes JSON files to `.local/outbox/` (or `/tmp/fg/outbox` in a
   Lambda). Delivery status is recorded as `queued` with `simulated=true`. Escalation in this
   mode is also simulated; no real person receives a message.
-- `FG_NOTIFY_CHANNEL=telegram` uses the real Telegram API, but it has not been tested against
-  the live API in this repository. Set `TELEGRAM_BOT_TOKEN` through the environment for local
   runs. For any real deployment, move that token to AWS Secrets Manager or SSM Parameter Store
   first (see `SECURITY.md`); the template does not store it in plain environment variables.
 - Forecast demo scenarios (`frost`, `mild`, `borderline`) are deterministic fake data. They

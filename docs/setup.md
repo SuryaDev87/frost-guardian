@@ -123,8 +123,7 @@ were invoked. The automated tests use a mocked Gemini model and make no real API
 
 ## 5. Optional: WhatsApp messages (official Meta Cloud API)
 
-WhatsApp is the intended farmer-facing channel. Telegram below is only a legacy
-development adapter.
+WhatsApp is the farmer-facing external channel.
 
 1. Create a Meta developer app with the WhatsApp product and a WhatsApp Business phone
    number. This is an external account step and may involve Meta pricing after the free
@@ -141,17 +140,6 @@ Status honesty: WhatsApp returns a message id, which is stored and shown as `sen
 (provider accepted). `delivered` needs a webhook receipt, which is not built. Live WhatsApp
 delivery has **not** been verified because official credentials were not available; the
 provider is covered by mocked tests (success, consent, missing config, rate limit, template).
-
-## 5b. Optional (legacy): Telegram messages
-
-Telegram is kept only as an optional development adapter, not the production channel.
-
-1. In Telegram, talk to **@BotFather**, send `/newbot`, copy the token.
-2. Copy `.env.example` to `.env` and set `TELEGRAM_BOT_TOKEN` and `FG_NOTIFY_CHANNEL=telegram`.
-3. Message your bot once, then put your chat id in the field's `parent_chat_id`.
-
-**Never commit `.env`.** If a token leaks, revoke it in @BotFather straight away.
-(The Telegram sender has not been tested against the live API yet.)
 
 ## 6. Run the complete application locally (no AWS account)
 

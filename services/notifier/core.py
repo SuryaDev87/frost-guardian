@@ -7,8 +7,6 @@ Channels (FG_NOTIFY_CHANNEL):
                WHATSAPP_PHONE_NUMBER_ID, the field's WhatsApp consent and a phone number with
                country code. Optional WHATSAPP_TEMPLATE_NAME / WHATSAPP_TEMPLATE_LANG for an
                approved template message. Returns `sent` (provider accepted), not `delivered`.
-  * telegram - legacy development adapter (needs TELEGRAM_BOT_TOKEN). Not the intended
-               production channel.
 
 Alert workflow state (alerts, delivery, acknowledgements, escalations, risk evaluations and
 replies) is stored through store.py: local JSON by default, or DynamoDB when FG_STATE_TABLE
@@ -166,27 +164,6 @@ def _write_outbox(to: str, text: str, kind: str) -> dict:
     return {**record, "file": str(path)}
 
 
-def _send_telegram(chat_id: str, text: str, kind: str) -> dict:
-    token = os.getenv("TELEGRAM_BOT_TOKEN")
-    if not token:
-        raise NotifierError("TELEGRAM_BOT_TOKEN is not set")
-    data = urllib.parse.urlencode({"chat_id": chat_id, "text": text}).encode()
-    request = urllib.request.Request(f"https://api.telegram.org/bot{token}/sendMessage", data=data)
-    try:
-        with urllib.request.urlopen(request, timeout=10) as response:
-            body = json.loads(response.read())
-    except (urllib.error.URLError, TimeoutError, json.JSONDecodeError) as exc:
-        # Never include the request URL here: it contains the bot token.
-        raise NotifierError(f"telegram delivery failed ({type(exc).__name__})") from exc
-    return {
-        "channel": "telegram",
-        "kind": kind,
-        "to": chat_id,
-        "ok": body.get("ok", False),
-        "simulated": False,
-    }
-
-
 def _whatsapp_phone(value: str) -> str:
     """Normalise a phone number to digits with country code. Never guess a country code."""
     digits = re.sub(r"[\s-]", "", str(value or "").strip())
@@ -292,8 +269,6 @@ def deliver(to: str, text: str, kind: str, field: dict | None = None) -> dict:
                 "whatsapp consent is not recorded for this field. Set whatsapp_consent=true first."
             )
         return _send_whatsapp(to, text, kind)
-    if channel == "telegram":
-        return _send_telegram(to, text, kind)
     if channel == "outbox":
         return _write_outbox(to, text, kind)
     raise NotifierError(f"unknown FG_NOTIFY_CHANNEL '{channel}'")
@@ -303,17 +278,9 @@ def _recipient(field: dict, role: str) -> str:
     channel = os.getenv("FG_NOTIFY_CHANNEL", "in_app")
     if role == "parent":
         phone = field.get("contact_phone")
-        return (
-            phone
-            if channel == "whatsapp" and phone
-            else (field.get("parent_chat_id") or field["parent_name"])
-        )
+        return phone if channel == "whatsapp" and phone else field["parent_name"]
     phone = field.get("child_phone")
-    return (
-        phone
-        if channel == "whatsapp" and phone
-        else (field.get("child_chat_id") or field["child_name"])
-    )
+    return phone if channel == "whatsapp" and phone else field["child_name"]
 
 
 def send_frost_alert(field: dict, risk: dict, note: str = "") -> dict:
@@ -374,8 +341,6 @@ def _field_snapshot(field: dict) -> dict:
         "crop",
         "stage",
         "language",
-        "parent_chat_id",
-        "child_chat_id",
         "contact_phone",
         "child_phone",
         "whatsapp_consent",
@@ -405,10 +370,6 @@ def _result_state(result: dict | None, kind: str) -> tuple[str, bool, str | None
             # Provider accepted the message; delivery receipt needs a webhook (not built).
             return "sent", False, "whatsapp", None
         return "failed", False, "whatsapp", "whatsapp reported failure"
-    if channel == "telegram":
-        if result.get("ok") is True:
-            return "delivered", False, "telegram", None
-        return "failed", False, "telegram", "telegram reported failure"
     if channel == "outbox":
         if result.get("kind") == kind and result.get("file"):
             return "queued", True, "outbox", None

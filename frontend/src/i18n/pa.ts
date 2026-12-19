@@ -1,7 +1,7 @@
 import type { TranslationKey } from './en'
 
 export const pa: Record<TranslationKey, string> = {
-  'app.name': 'ਫ੍ਰੌਸਟ ਗਾਰਡੀਅਨ',
+  'app.name': 'ਪਾਲਾਸਾਥੀ',
   'app.tagline': 'ਕਿਸਾਨ ਪਰਿਵਾਰਾਂ ਲਈ ਸਾਫ਼ ਕੋਰੇ ਦੀ ਚੇਤਾਵਨੀ',
   'app.skip': 'ਮੁੱਖ ਸਮੱਗਰੀ ਤੇ ਜਾਓ',
 
@@ -204,8 +204,6 @@ export const pa: Record<TranslationKey, string> = {
   'fields.formChildError': 'ਕਿਰਪਾ ਕਰਕੇ ਆਪਣਾ ਨਾਮ ਲਿਖੋ।',
   'fields.formPhone': 'ਪਰਿਵਾਰ ਦਾ ਸੰਪਰਕ ਨੰਬਰ',
   'fields.formPhoneHelp': 'ਖੇਤ ਨਾਲ ਸੰਭਾਲਿਆ ਜਾਂਦਾ ਹੈ। ਸੇਵਾ ਹਾਲੇ SMS ਜਾਂ ਕਾਲ ਨਹੀਂ ਭੇਜਦੀ।',
-  'fields.formTelegram': 'ਟੈਲੀਗ੍ਰਾਮ ਚੈਟ ਆਈਡੀ',
-  'fields.formTelegramHelp': 'ਵਿਕਲਪਿਕ। ਸਿਰਫ਼ ਉਦੋਂ ਲੋੜੀਂਦਾ ਹੈ ਜਦੋਂ ਪਰਿਵਾਰ ਟੈਲੀਗ੍ਰਾਮ ਵਰਤਦਾ ਹੋਵੇ।',
   'fields.formSubmit': 'ਖੇਤ ਸੰਭਾਲੋ',
   'fields.formSaving': 'ਸੰਭਾਲਿਆ ਜਾ ਰਿਹਾ ਹੈ…',
   'fields.formError': 'ਖੇਤ ਸੰਭਾਲਿਆ ਨਹੀਂ ਜਾ ਸਕਿਆ।',
@@ -287,8 +285,6 @@ export const pa: Record<TranslationKey, string> = {
   'family.phone': 'ਸੰਪਰਕ ਨੰਬਰ',
   'family.phoneNone': 'ਕੋਈ ਨੰਬਰ ਸੰਭਾਲਿਆ ਨਹੀਂ',
   'family.phoneEdit': 'ਸੰਪਰਕ ਨੰਬਰ',
-  'family.telegram': 'ਟੈਲੀਗ੍ਰਾਮ ਚੈਟ ਆਈਡੀ',
-  'family.telegramNone': 'ਸੈੱਟ ਨਹੀਂ',
   'family.ackTitle': 'ਪੁਸ਼ਟੀ ਦੀ ਸਥਿਤੀ',
   'family.ackStatus': 'ਮੌਜੂਦਾ ਸਥਿਤੀ',
   'family.ackSimulated': 'ਡੈਮੋ ਸਥਿਤੀ: ਨਕਲੀ ਜਵਾਬ ਦੀ ਉਡੀਕ।',
@@ -298,7 +294,6 @@ export const pa: Record<TranslationKey, string> = {
   'family.howStep1': 'ਪਹਿਲਾਂ ਮਾਤਾ-ਪਿਤਾ ਨੂੰ ਕੋਰੇ ਦੀ ਚੇਤਾਵਨੀ ਭੇਜੀ ਜਾਂਦੀ ਹੈ।',
   'family.howStep2': 'ਜਵਾਬ ਲਈ ੪੫ ਮਿੰਟ ਉਡੀਕ ਕੀਤੀ ਜਾਂਦੀ ਹੈ।',
   'family.howStep3': 'ਜਵਾਬ ਨਾ ਆਵੇ ਤਾਂ ਮਾਤਾ-ਪਿਤਾ ਨੂੰ ਫ਼ੋਨ ਕਰਨ ਲਈ ਕਿਹਾ ਜਾਂਦਾ ਹੈ।',
-  'family.howNote': 'ਇਸ ਸਕ੍ਰੀਨ ਤੋਂ ਕੋਈ ਕਾਲ, SMS ਜਾਂ ਟੈਲੀਗ੍ਰਾਮ ਨਹੀਂ ਭੇਜਿਆ ਜਾਂਦਾ।',
   'family.prefsTitle': 'ਸੂਚਨਾ ਤਰਜੀਹਾਂ',
   'family.prefsSub': 'ਸਿਰਫ਼ ਇਸ ਡਿਵਾਈਸ ਤੇ ਸੰਭਾਲੀਆਂ ਜਾਂਦੀਆਂ ਹਨ।',
   'family.prefsAlerts': 'ਕੋਰੇ ਦੀਆਂ ਚੇਤਾਵਨੀਆਂ',
@@ -472,7 +467,6 @@ export const pa: Record<TranslationKey, string> = {
   "alerts.channel.demoOutbox": "ਡੈਮੋ ਇਨਬਾਕਸ (ਨਮੂਨਾ)",
   "alerts.channel.localOutbox": "ਲੋਕਲ ਆਊਟਬਾਕਸ (ਨਮੂਨਾ)",
   "alerts.channel.whatsapp": "ਵਟਸਐਪ",
-  "alerts.channel.telegram": "ਟੈਲੀਗ੍ਰਾਮ",
   "alerts.escalationMessage": "{parent} ਨੇ ਅੱਜ ਰਾਤ ਦੀ {crop} ਕੋਹਰਾ ਚੇਤਾਵਨੀ ਦਾ ਜਵਾਬ ਨਹੀਂ ਦਿੱਤਾ ({time} ਵਜੇ {temp})। ਕਿਰਪਾ ਕਰਕੇ ਕਾਲ ਕਰੋ।",
   "risk.level.low": "ਘੱਟ",
   "risk.level.moderate": "ਦਰਮਿਆਨਾ",

@@ -1,4 +1,4 @@
-"""User storage backends for Frost Guardian authentication.
+"""User storage backends for PalaSaathi authentication.
 
 Two interchangeable implementations behind one interface:
   * LocalUserStore     - local JSON file in .local/users.json (default)

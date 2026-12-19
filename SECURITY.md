@@ -15,8 +15,8 @@ location, phone/chat identifiers or messages, or let someone send alerts on anot
 
 - Never commit tokens, keys or `.env` files. `.gitignore` excludes them; `.env.example` lists
   the variables without values.
-- If a secret is ever pushed, **revoke it immediately** (for Telegram: @BotFather -> revoke token)
-  and then remove it from the repository. Deleting the commit is not enough - assume it is public.
+- If a secret is ever pushed, **revoke it immediately** and then remove it from the repository.
+  Deleting the commit is not enough - assume it is public.
 - In AWS, keep secrets in Secrets Manager or SSM Parameter Store, not in plain Lambda
   environment variables, before any real deployment.
 
@@ -28,14 +28,6 @@ when added, must be stored privately and deleted after processing.
 
 ## Safety notice
 
-Frost Guardian provides advisory warnings from public forecast data. It is not a guarantee.
+PalaSaathi provides advisory warnings from public forecast data. It is not a guarantee.
 Crop damage thresholds in this repository are placeholders until verified against agricultural
 advisories. Do not rely on it for decisions without independent verification.
-
-## Hardening checklist before a real deployment
-
-- [ ] API authentication (Cognito or API keys) and rate limiting
-- [ ] Telegram token moved to Secrets Manager
-- [ ] Least-privilege IAM per function (SAM policies are already scoped to the table)
-- [ ] Dependency updates enabled (Dependabot)
-- [ ] CORS restricted to the dashboard's origin

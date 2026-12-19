@@ -19,8 +19,6 @@ REQUIRED = ("child_name", "parent_name", "crop", "stage", "lat", "lon")
 OPTIONAL = (
     "name",
     "location_name",
-    "parent_chat_id",
-    "child_chat_id",
     "contact_phone",
     "child_phone",
     "whatsapp_consent",
@@ -64,12 +62,6 @@ def _clean_optional(data: dict) -> dict:
         if len(place) > 120:
             raise ValidationError("location_name must be at most 120 characters")
         cleaned["location_name"] = place
-    for key in ("parent_chat_id", "child_chat_id"):
-        if data.get(key):
-            value = str(data[key]).strip()
-            if len(value) > 64:
-                raise ValidationError(f"{key} must be at most 64 characters")
-            cleaned[key] = value
     for key in ("contact_phone", "child_phone"):
         if data.get(key):
             phone = str(data[key]).strip()

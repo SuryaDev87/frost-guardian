@@ -1,4 +1,10 @@
-# Progress
+# Development Progress
+
+> Main project documentation: [README.md](../../README.md).
+> This file is a chronological engineering record and may contain older local-only verification
+> details. For a judge-facing, stable description use [architecture](../architecture.md),
+> [demo guide](../demo.md), [AWS implementation](../aws-implementation.md), and
+> [impact](../impact.md).
 
 **Rule: update this file every time new progress is made.** Add or change the items, the
 status, the verification notes, and the changelog in the same change as the work.
@@ -81,7 +87,6 @@ This milestone was executed in the current workspace; no AWS account or paid res
 - Live WhatsApp delivery was not run because provider credentials and a real provider response
   are absent.
 - AWS cloud deployment was not attempted.
-- Live Telegram delivery and reply handling remain unverified.
 
 The crop thresholds remain provisional and are not scientifically validated.
 
@@ -145,8 +150,8 @@ EventBridge execution, AWS deployment and live WhatsApp/Gemini delivery remain u
   cache. Live Open-Meteo checks succeeded for Gwalior, Jaipur and Ludhiana coordinates.
 - Notifier adds the official Meta WhatsApp Business Cloud API channel (`whatsapp`), consent
   enforcement, template support, safe error handling and `sent` status with provider message id.
-  Telegram stays only as a legacy adapter. Delivery state now distinguishes `sent` from
-  `delivered`; live WhatsApp delivery is not verified (no credentials).
+  Delivery state distinguishes `sent` from `delivered`; live WhatsApp delivery is not verified
+  (no credentials).
 - Added `POST /explain` (local API) backed by the Strands agent. AI explains only; the
   deterministic engine decides risk. Unavailable model returns 503 and the UI keeps working.
 - Frontend: no false-safe state while loading/error; field switch clears old weather/risk;
@@ -164,63 +169,62 @@ were not re-run in this pass.
 
 ## Done
 
-- [x] Forecast service: hourly forecast from Open-Meteo, plus demo scenarios (`frost`, `mild`,
+- Forecast service: hourly forecast from Open-Meteo, plus demo scenarios (`frost`, `mild`,
       `borderline`). Provider failures, timeouts, invalid responses, and empty data return
       `502`; connected mode never substitutes fake weather.
-- [x] Risk engine: frost score, confidence, and `alert` / `recheck` / `ignore` decisions.
+- Risk engine: frost score, confidence, and `alert` / `recheck` / `ignore` decisions.
       Handler also returns `risk_level` (`safe` / `watch` / `warning`) and context/reasons.
       Crop thresholds are still placeholders.
-- [x] Field registry: field storage and validation for names, language, crop, growth stage,
+- Field registry: field storage and validation for names, language, crop, growth stage,
       coordinates, and optional contact details. Local JSON store works; DynamoDB store is
       mock-tested. `PATCH /fields/{field_id}` updates field/contact details and
       `DELETE /fields/{field_id}` deletes a field (wired through `scripts/local_api.py`,
       `infra/template.yaml`, and `contracts/openapi.yaml`).
-- [x] Notifier: Hindi alert, escalation to the child, alert history, delivery state,
+- Notifier: Hindi alert, escalation to the child, alert history, delivery state,
       acknowledgements, escalation state, risk-evaluation persistence, and local outbox.
-      Telegram sender exists but is untested against the live API.
-- [x] Workflow persistence abstraction in `services/notifier/store.py`: local JSON
+- Workflow persistence abstraction in `services/notifier/store.py`: local JSON
       (`.local/workflow.json`) by default; DynamoDB `pk`/`sk` table when `FG_STATE_TABLE` is set.
       DynamoDB adapter supports `FG_DYNAMODB_ENDPOINT` for LocalStack and is tested with a mocked
       table.
-- [x] Alert workflow safety: only decision `alert` creates alerts; `recheck`/`ignore` are
+- Alert workflow safety: only decision `alert` creates alerts; `recheck`/`ignore` are
       refused. Duplicate field/cycle requests return the existing alert without sending again.
       Escalation requires successful delivery, no acknowledgement, and an expired wait period
       (`FG_REPLY_WAIT_SECONDS`, default 2700). Escalation claim is atomic; duplicate runs do not
       send twice. Outbox delivery is `queued` and `simulated=true`, never reported as real
       delivered delivery.
-- [x] Pipeline and scheduled monitoring handler (`frost_agent/scheduled_handler.py`) use the
+- Pipeline and scheduled monitoring handler (`frost_agent/scheduled_handler.py`) use the
       persisted alert workflow. Scheduled handler checks fields, saves risk evaluations,
       creates alerts, processes pending escalations, and isolates per-field failures. Tested
       locally; EventBridge schedule is defined in `infra/template.yaml` but not deployed.
-- [x] Local HTTP API (`scripts/local_api.py`) runs the Lambda handlers with local JSON storage,
+- Local HTTP API (`scripts/local_api.py`) runs the Lambda handlers with local JSON storage,
       so the complete app works locally without Docker, SAM, LocalStack, or AWS.
-- [x] Frontend connected mode uses real endpoints for fields, field updates, forecast, risk,
+- Frontend connected mode uses real endpoints for fields, field updates, forecast, risk,
       alert history, and acknowledgements. Family contact number is saved through the field
       update API. Demo mode remains clearly labelled and separate.
-- [x] Agent loop as plain code (`pipeline.py`) and as a Strands agent (`agent.py`, `tools.py`,
+- Agent loop as plain code (`pipeline.py`) and as a Strands agent (`agent.py`, `tools.py`,
       `prompts.py`).
-- [x] Demo mode: `python -m frost_agent.cli demo` (no AI model, no AWS account).
-- [x] Nightly scheduler with evening check, recheck, and configurable reply wait
+- Demo mode: `python -m frost_agent.cli demo` (no AI model, no AWS account).
+- Nightly scheduler with evening check, recheck, and configurable reply wait
       (`scheduler.py`), plus `borderline` demo scenario.
-- [x] Google Gemini model provider (`FG_MODEL_PROVIDER=gemini`, `GEMINI_API_KEY`,
+- Google Gemini model provider (`FG_MODEL_PROVIDER=gemini`, `GEMINI_API_KEY`,
       `FG_MODEL_ID`, default `gemini-2.5-flash`), with `gemini` extra in `pyproject.toml`.
-- [x] Manual Gemini integration test succeeded on 2026-12-17 with
+- Manual Gemini integration test succeeded on 2026-12-17 with
       `FG_MODEL_ID=gemini-3.5-flash-lite`, field `8ef1a744`, `--scenario frost`. All four tools
-      were invoked. Alert was saved to the local outbox, not sent by Telegram.
-- [x] CLI `agent` command prints the final answer once (`callback_handler=None` for that
+      were invoked. Alert was saved to the local outbox.
+- CLI `agent` command prints the final answer once (`callback_handler=None` for that
       invocation only).
-- [x] System prompt explains the escalation wait period and that an early refusal is expected.
-- [x] Frontend foundation in `frontend/`: React + TypeScript + Vite + Tailwind + Lucide +
+- System prompt explains the escalation wait period and that an early refusal is expected.
+- Frontend foundation in `frontend/`: React + TypeScript + Vite + Tailwind + Lucide +
       Recharts + GSAP. Screens: landing, dashboard, fields, field details, forecast, alerts,
       family, settings. English and Hindi strings. Demo mode uses clearly labelled simulated
       data for field `8ef1a744` (mustard flowering, `frost` / `mild` / `borderline`).
-- [x] Frontend visual validation passed for the foundation before the connected-mode
+- Frontend visual validation passed for the foundation before the connected-mode
       additions: headless Chrome at desktop 1440px and mobile 390px with no horizontal
       overflow. New backend/connected-mode frontend changes passed automated checks; no new
       browser visual review was done for them.
-- [x] Local HTTP API smoke test passed with curl: field create/get, forecast, risk,
+- Local HTTP API smoke test passed with curl: field create/get, forecast, risk,
       scheduled run, alert history with simulated outbox, acknowledgement, and contact PATCH.
-- [x] Frontend UI, theme, and localization upgrades (`ayushmani`):
+- Frontend UI, theme, and localization upgrades (`ayushmani`):
       - Radial dark/light mode toggle (`ThemeContext`) with creamy white / forest green / frost
         blue / dark choco / gold palette, `Gabriela` English font, hidden scrollbars, enlarged
         top-left `BrandMark`, and rightmost header status badge.
@@ -253,7 +257,6 @@ Latest validation on `ayushmani` (2026-12-19):
 - LocalStack DynamoDB and SAM CLI local invocation: not installed on the development laptop
   (Docker, SAM, LocalStack, and Finch were not found), so documented commands in
   `infra/README.md` were not run. DynamoDB adapters are covered by mocked-table tests only.
-- Real Telegram send and reply flow has not been verified.
 - Live browser visual review of the new connected-mode alert/acknowledgement controls and
   contact update UI.
 - Voice gateway and Hindi voice notes (not built); frontend hosting on Amplify is not set up.
@@ -270,13 +273,9 @@ Latest validation on `ayushmani` (2026-12-19):
   path and a per-process wait timer for some checks; the scheduler/API/pipeline workflow uses
   the persistent alert store. Moving agent tools fully onto the alert record workflow is a
   remaining improvement.
-- Inbound Telegram replies/webhook are not built. Acknowledgements are recorded through the API.
 - Local outbox delivery and local outbox escalation are simulated. Delivery is recorded as
   `queued` with `simulated=true`; escalation in the outbox demo is also simulated. It is never
   shown as a real delivered message.
-- Telegram delivery status is recorded honestly (`delivered` only when Telegram reports
-  `ok=true`), but the live API is untested. Tokens come from environment variables locally;
-  Secrets Manager/SSM wiring is required before any real deployment.
 - Scheduled handler processes fields one at a time and needs an external trigger (EventBridge
   or manual/SAM local invocation) each run.
 - Crop thresholds in `services/risk_engine/data/crop_rules.json` are placeholders and not
@@ -285,19 +284,6 @@ Latest validation on `ayushmani` (2026-12-19):
   history items until the scheduler/alert API creates alerts. Last monitored time is not shown.
 - Frontend profile, notification preferences, language, and demo fields are stored in browser
   `localStorage`. Contact phone and field name now persist through the backend field API.
-
-## Next steps
-
-- [ ] Run the LocalStack/SAM commands in `infra/README.md` on a machine with Docker and SAM
-      CLI, then record the exact results.
-- [ ] Verified crop thresholds from ICAR / state advisories, with sources in
-      `docs/crop-rules-sources.md`.
-- [ ] Telegram bot: test live send and add a receive/webhook path for replies.
-- [ ] Move Strands agent tools onto the persistent alert workflow.
-- [ ] Hindi voice notes (text-to-speech) and voice replies (speech-to-text).
-- [ ] Frontend: manual human review on a real phone and desktop, including connected mode.
-- [ ] Optional: deploy to AWS (SAM) only if needed later; not required for local demo.
-- [ ] Update the roadmap in `README.md` to match this file if further work changes status.
 
 ## Changelog
 

@@ -1,7 +1,7 @@
 import type { TranslationKey } from './en'
 
 export const bn: Record<TranslationKey, string> = {
-  'app.name': 'ফ্রস্ট গার্ডিয়ান',
+  'app.name': 'পালাসাথি',
   'app.tagline': 'কৃষক পরিবারের জন্য স্পষ্ট তুষারপাতের সতর্কবার্তা',
   'app.skip': 'মূল বিষয়বস্তুতে যান',
 
@@ -204,8 +204,6 @@ export const bn: Record<TranslationKey, string> = {
   'fields.formChildError': 'আপনার নাম লিখুন।',
   'fields.formPhone': 'পরিবারের ফোন নম্বর',
   'fields.formPhoneHelp': 'জমির সাথে সংরক্ষিত হয়। পরিষেবা এখনও SMS বা কল পাঠায় না।',
-  'fields.formTelegram': 'টেলিগ্রাম চ্যাট আইডি',
-  'fields.formTelegramHelp': 'ঐচ্ছিক। পরিবার টেলিগ্রাম ব্যবহার করলে প্রয়োজন।',
   'fields.formSubmit': 'জমি সংরক্ষণ করুন',
   'fields.formSaving': 'সংরক্ষণ হচ্ছে…',
   'fields.formError': 'জমি সংরক্ষণ করা যায়নি।',
@@ -287,8 +285,6 @@ export const bn: Record<TranslationKey, string> = {
   'family.phone': 'যোগাযোগ নম্বর',
   'family.phoneNone': 'কোনো নম্বর সংরক্ষিত নেই',
   'family.phoneEdit': 'যোগাযোগ নম্বর',
-  'family.telegram': 'টেলিগ্রাম চ্যাট আইডি',
-  'family.telegramNone': 'সেট করা নেই',
   'family.ackTitle': 'নিশ্চিতকরণের অবস্থা',
   'family.ackStatus': 'বর্তমান অবস্থা',
   'family.ackSimulated': 'ডেমো অবস্থা: নকল উত্তরের অপেক্ষায়।',
@@ -298,7 +294,6 @@ export const bn: Record<TranslationKey, string> = {
   'family.howStep1': 'প্রথমে অভিভাবককে তুষার সতর্কতা পাঠানো হয়।',
   'family.howStep2': 'উত্তরের জন্য ৪৫ মিনিট অপেক্ষা করা হয়।',
   'family.howStep3': 'উত্তর না এলে অভিভাবককে ফোন করতে বলা হয়।',
-  'family.howNote': 'এই স্ক্রিন থেকে কোনো কল, SMS বা টেলিগ্রাম পাঠানো হয় না।',
   'family.prefsTitle': 'বিজ্ঞপ্তির পছন্দ',
   'family.prefsSub': 'শুধুমাত্র এই ডিভাইসে সংরক্ষিত।',
   'family.prefsAlerts': 'তুষারের সতর্কতা',
@@ -472,7 +467,6 @@ export const bn: Record<TranslationKey, string> = {
   "alerts.channel.demoOutbox": "ডেমো ইনবক্স (নমুনা)",
   "alerts.channel.localOutbox": "লোকাল আউটবক্স (নমুনা)",
   "alerts.channel.whatsapp": "হোয়াটসঅ্যাপ",
-  "alerts.channel.telegram": "টেলিগ্রাম",
   "alerts.escalationMessage": "{parent} আজ রাতের {crop} তুষার সতর্কতার উত্তর দেননি ({time} সময়ে {temp})। অনুগ্রহ করে কল করুন।",
   "risk.level.low": "কম",
   "risk.level.moderate": "মাঝারি",

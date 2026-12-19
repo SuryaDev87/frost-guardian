@@ -1,4 +1,4 @@
-"""Command line for Frost Guardian.  Run from the repo root:
+"""Command line for PalaSaathi.  Run from the repo root:
 
 python -m frost_agent.cli demo                 # whole flow, no AI model, no account
 python -m frost_agent.cli demo --reply         # ...where the parent replies in time

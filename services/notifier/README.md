@@ -6,7 +6,7 @@ state.
 | | |
 |---|---|
 | Code | `core.py` (logic), `store.py` (state storage), `handler.py` (Lambda entry) |
-| Channels | `outbox` (simulated files in `.local/outbox/`, default), `whatsapp` (Meta Cloud API, mocked tests only), or legacy `telegram` |
+| Channels | `outbox` (simulated files in `.local/outbox/`, default) or `whatsapp` (Meta Cloud API, mocked tests only) |
 | State | local JSON `.local/workflow.json` (default) or DynamoDB when `FG_STATE_TABLE` is set |
 | Tests | `python -m pytest services/notifier` |
 
@@ -38,9 +38,6 @@ state.
   never claims real delivery. Escalation in this local demo is also simulated.
 - In-app notifications use `channel=in_app`, `delivery_status=in_app` (stored in the app inbox,
   confirmed in app). They are not external messages.
-- `telegram` returns `delivered` only when the Telegram API reports `ok=true`; otherwise
-  `failed`. The Telegram sender is written but has **not been tested against the real Telegram
-  API**.
 - Alert creation is refused for `recheck` and `ignore`.
 - Repeated alerts for the same owner and field are suppressed for six hours. A still-dangerous
   field can alert again in a later window, even when its forecast cycle key has not changed.

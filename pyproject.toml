@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "frost-guardian"
 version = "0.1.0"
-description = "An AWS-powered agent that warns farmers of frost in their own language and tells their family when they don't reply."
+description = "PalaSaathi: an AWS-powered agent that warns farmers of frost in their own language and tells their family when they don't reply."
 readme = "README.md"
 requires-python = ">=3.12"
 license = { text = "MIT" }

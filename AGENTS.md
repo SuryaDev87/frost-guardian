@@ -4,7 +4,7 @@ Instructions for AI coding agents (and humans in a hurry) working on this reposi
 
 ## What this project is
 
-Frost Guardian is a microservice-style Python project. An agent warns a farmer of frost in Hindi
+PalaSaathi is a microservice-style Python project. An agent warns a farmer of frost in Hindi
 and escalates to their child if there is no reply. Goal for the hackathon: **one flow that works
 end to end**, clearly built on AWS tools (Strands Agents, SAM, Lambda, DynamoDB).
 
@@ -54,7 +54,7 @@ frontend/          planned React dashboard
 - Python 3.12, type hints, `ruff` formatting, 100-character lines.
 - Folders and Python modules: `snake_case`. Repo/AWS resource names: `kebab-case`
   (`frost-guardian-<service>-<stage>`). Environment variables: `FG_` prefix.
-- Commits: `type(scope): summary`, e.g. `feat(notifier): add telegram sender`.
+- Commits: `type(scope): summary`, e.g. `feat(notifier): add WhatsApp sender`.
 - Errors: each service has its own exception class; handlers turn them into 4xx responses.
 
 ## Definition of done
@@ -64,5 +64,5 @@ and no secret is in the diff.
 
 ## Good first tasks
 
-See the roadmap in `README.md`. Easy entry points: verified crop rules, a Telegram bot,
-the `voice_gateway` service, Hindi wording review in `notifier/core.py`.
+See the roadmap in `README.md`. Easy entry points: verified crop rules, the `voice_gateway`
+service, and Hindi wording review in `notifier/core.py`.
