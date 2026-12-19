@@ -41,6 +41,7 @@ CROP_NAMES_HI = {
 }
 _SAFE_ID = re.compile(r"[A-Za-z0-9_-]{1,64}")
 DEFAULT_REPLY_WAIT_SECONDS = 2700
+ALERT_REPEAT_SECONDS = 6 * 60 * 60
 REMINDER_INTERVALS = (1, 6, 12, 24, 48, 168)
 NOTIFICATION_TYPES = ("reminder", "test")
 
@@ -395,6 +396,7 @@ def create_alert(
     store=None,
     now_fn=None,
     deliver_fn=None,
+    owner_id: str | None = None,
 ) -> dict:
     """Create one alert for an `alert` decision, then try delivery once.
 
@@ -411,12 +413,29 @@ def create_alert(
     store = store or get_state_store()
     now = _now(now_fn)
     now_iso = now.isoformat()
-    cycle = cycle_key or str(risk.get("worst_hour") or now.date().isoformat())
-    alert_id = "al_" + hashlib.sha256(f"{field_id}|{cycle}".encode()).hexdigest()[:16]
+    resolved_owner = owner_id if owner_id is not None else field.get("owner_id")
+    if cycle_key is None:
+        recent_alert = next(
+            (
+                alert
+                for alert in store.list_alerts(field_id, owner_id=resolved_owner)
+                if (created_at := _parse_iso(alert.get("created_at")))
+                and now - created_at < timedelta(seconds=ALERT_REPEAT_SECONDS)
+            ),
+            None,
+        )
+        if recent_alert:
+            return {**recent_alert, "duplicate": True}
+    cycle = cycle_key or f"risk-{int(now.timestamp() // ALERT_REPEAT_SECONDS)}"
+    alert_id = (
+        "al_"
+        + hashlib.sha256(f"{resolved_owner or ''}|{field_id}|{cycle}".encode()).hexdigest()[:16]
+    )
     wait = reply_wait_seconds(wait_seconds)
     record = {
         "id": alert_id,
         "field_id": field_id,
+        "owner_id": resolved_owner,
         "field_name": field.get("name") or f"{str(field.get('crop', 'Field')).title()} field",
         "crop": field.get("crop", ""),
         "stage": field.get("stage", ""),
@@ -483,28 +502,35 @@ def create_alert(
     return store.update_alert(record)
 
 
-def get_alert_record(alert_id: str, store=None) -> dict:
+def get_alert_record(alert_id: str, store=None, owner_id: str | None = None) -> dict:
     alert_id = _safe_id(alert_id)
     record = (store or get_state_store()).get_alert(alert_id)
-    if record is None:
+    if record is None or (owner_id is not None and record.get("owner_id") != owner_id):
         raise AlertNotFound("alert not found")
     return record
 
 
-def list_alert_records(field_id: str | None = None, store=None) -> list[dict]:
+def list_alert_records(
+    field_id: str | None = None, store=None, owner_id: str | None = None
+) -> list[dict]:
     if field_id is not None:
         field_id = _safe_id(field_id)
-    return (store or get_state_store()).list_alerts(field_id)
+    return (store or get_state_store()).list_alerts(field_id, owner_id=owner_id)
 
 
 def record_acknowledgement(
-    alert_id: str, text: str = "", source: str = "api", store=None, now_fn=None
+    alert_id: str,
+    text: str = "",
+    source: str = "api",
+    store=None,
+    now_fn=None,
+    owner_id: str | None = None,
 ) -> dict:
     """Record a parent/farmer acknowledgement. Idempotent; prevents future escalation."""
     alert_id = _safe_id(alert_id)
     store = store or get_state_store()
     record = store.get_alert(alert_id)
-    if record is None:
+    if record is None or (owner_id is not None and record.get("owner_id") != owner_id):
         raise AlertNotFound("alert not found")
     if record.get("acknowledgement_status") == "acknowledged":
         return record
@@ -535,6 +561,7 @@ def escalate_alert(
     store=None,
     now_fn=None,
     send_fn=None,
+    owner_id: str | None = None,
 ) -> dict:
     """Escalate to the child only after delivery, no acknowledgement, and the wait period.
 
@@ -543,7 +570,7 @@ def escalate_alert(
     alert_id = _safe_id(alert_id)
     store = store or get_state_store()
     record = store.get_alert(alert_id)
-    if record is None:
+    if record is None or (owner_id is not None and record.get("owner_id") != owner_id):
         raise AlertNotFound("alert not found")
     if record.get("decision") != "alert":
         raise AlertRefused("escalation refused: decision is not 'alert'")
@@ -623,11 +650,17 @@ def escalate_alert(
 
 
 def save_risk_evaluation(
-    field_id: str, evaluation: dict, context: dict | None = None, store=None, now_fn=None
+    field_id: str,
+    evaluation: dict,
+    context: dict | None = None,
+    store=None,
+    now_fn=None,
+    owner_id: str | None = None,
 ) -> dict:
     field_id = _safe_id(field_id)
     record = {
         "field_id": field_id,
+        "owner_id": owner_id,
         "evaluated_at": _now(now_fn).isoformat(),
         "evaluation": evaluation,
         "context": context or {},
@@ -636,9 +669,12 @@ def save_risk_evaluation(
     return record
 
 
-def get_risk_evaluation(field_id: str, store=None) -> dict | None:
+def get_risk_evaluation(field_id: str, store=None, owner_id: str | None = None) -> dict | None:
     field_id = _safe_id(field_id)
-    return (store or get_state_store()).get_risk_evaluation(field_id)
+    record = (store or get_state_store()).get_risk_evaluation(field_id)
+    if owner_id is not None and record and record.get("owner_id") != owner_id:
+        return None
+    return record
 
 
 # ---------- reply tracking ----------
@@ -877,6 +913,7 @@ def create_notification(
     simulated: bool = False,
     store=None,
     now_fn=None,
+    owner_id: str | None = None,
 ) -> dict:
     """Store an in-app notification. IDs can be deterministic to prevent duplicates."""
     if notification_type not in NOTIFICATION_TYPES:
@@ -893,6 +930,7 @@ def create_notification(
     record = {
         "id": nid,
         "field_id": field_id,
+        "owner_id": owner_id,
         "field_name": (field_name or "")[:120] or None,
         "type": notification_type,
         "title": (title or "Notification")[:160],
@@ -914,24 +952,35 @@ def create_notification(
     }
     stored, created = store.create_notification(record)
     if not created:
+        if owner_id is not None and stored.get("owner_id") != owner_id:
+            raise NotificationNotFound("notification not found")
         return {**public_notification(stored), "duplicate": True}
     return {**public_notification(stored), "duplicate": False}
 
 
-def list_stored_notifications(field_id: str | None = None, store=None) -> list[dict]:
+def list_stored_notifications(
+    field_id: str | None = None,
+    store=None,
+    owner_id: str | None = None,
+) -> list[dict]:
     if field_id is not None:
         field_id = _safe_id(field_id)
-    records = (store or get_state_store()).list_notifications(field_id)
+    records = (store or get_state_store()).list_notifications(field_id, owner_id=owner_id)
     return [{**public_notification(r), "source": "notification"} for r in records]
 
 
 def acknowledge_notification(
-    notification_id: str, text: str = "", source: str = "api", store=None, now_fn=None
+    notification_id: str,
+    text: str = "",
+    source: str = "api",
+    store=None,
+    now_fn=None,
+    owner_id: str | None = None,
 ) -> dict:
     notification_id = _safe_id(notification_id)
     store = store or get_state_store()
     record = store.get_notification(notification_id)
-    if record is None:
+    if record is None or (owner_id is not None and record.get("owner_id") != owner_id):
         raise NotificationNotFound("notification not found")
     if record.get("acknowledgement_status") == "acknowledged":
         return public_notification(record)
@@ -944,13 +993,17 @@ def acknowledge_notification(
     return public_notification(record)
 
 
-def list_notification_feed(field_id: str | None = None, store=None) -> dict:
+def list_notification_feed(
+    field_id: str | None = None,
+    store=None,
+    owner_id: str | None = None,
+) -> dict:
     """Unified in-app history: frost alerts plus reminder and test notifications."""
     store = store or get_state_store()
     if field_id is not None:
         field_id = _safe_id(field_id)
     alerts = []
-    for record in store.list_alerts(field_id):
+    for record in store.list_alerts(field_id, owner_id=owner_id):
         risk = record.get("risk") or {}
         alerts.append(
             {
@@ -974,7 +1027,7 @@ def list_notification_feed(field_id: str | None = None, store=None) -> dict:
                 "source": "alert",
             }
         )
-    notifications = list_stored_notifications(field_id, store=store)
+    notifications = list_stored_notifications(field_id, store=store, owner_id=owner_id)
     feed = sorted(
         alerts + notifications,
         key=lambda item: item.get("created_at") or "",
@@ -985,15 +1038,30 @@ def list_notification_feed(field_id: str | None = None, store=None) -> dict:
 
 
 def acknowledge_feed_item(
-    notification_id: str, text: str = "", source: str = "api", store=None, now_fn=None
+    notification_id: str,
+    text: str = "",
+    source: str = "api",
+    store=None,
+    now_fn=None,
+    owner_id: str | None = None,
 ) -> dict:
     notification_id = _safe_id(notification_id)
     store = store or get_state_store()
     if notification_id.startswith("al_"):
         record = record_acknowledgement(
-            notification_id, text=text, source=source, store=store, now_fn=now_fn
+            notification_id,
+            text=text,
+            source=source,
+            store=store,
+            now_fn=now_fn,
+            owner_id=owner_id,
         )
         return public_alert(record)
     return acknowledge_notification(
-        notification_id, text=text, source=source, store=store, now_fn=now_fn
+        notification_id,
+        text=text,
+        source=source,
+        store=store,
+        now_fn=now_fn,
+        owner_id=owner_id,
     )

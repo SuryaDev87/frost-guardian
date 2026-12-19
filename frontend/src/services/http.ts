@@ -15,6 +15,8 @@ import type {
   NotificationRecord,
   Reminder,
   ReminderRunResult,
+  RiskAssessment,
+  AlertCreateResult,
 } from './types'
 
 /**
@@ -138,6 +140,7 @@ interface BackendAlert {
   escalation_status?: string
   message?: string
   simulated?: boolean
+  duplicate?: boolean
 }
 
 function mapDelivery(raw: BackendAlert): DeliveryState {
@@ -255,7 +258,9 @@ function mapAlert(raw: BackendAlert): AlertRecord {
   }
 }
 
-export const apiAdapter: DataAdapter = {
+export const apiAdapter: DataAdapter & {
+  createAlert(field: Field, risk: RiskAssessment): Promise<AlertCreateResult>
+} = {
   mode: 'api',
   isDemo: false,
 
@@ -402,6 +407,26 @@ export const apiAdapter: DataAdapter = {
         ...(fieldId ? { field_id: fieldId } : {}),
       }),
     })
+  },
+
+  async createAlert(field, risk) {
+    const alert = await request<BackendAlert>('/alerts', {
+      method: 'POST',
+      body: JSON.stringify({
+        field: {
+          field_id: field.field_id,
+          name: field.name,
+          crop: field.crop,
+          stage: field.stage,
+          parent_name: field.parent_name,
+          child_name: field.child_name,
+          language: field.language ?? 'en',
+        },
+        risk,
+        decision: 'alert',
+      }),
+    })
+    return { id: alert.id, duplicate: Boolean(alert.duplicate) }
   },
 
   async listAlerts(): Promise<AlertFeed> {

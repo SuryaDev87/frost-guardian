@@ -181,6 +181,11 @@ export interface AlertFeed {
   alerts: AlertRecord[]
 }
 
+export interface AlertCreateResult {
+  id: string
+  duplicate: boolean
+}
+
 export interface AiExplanation {
   field_id: string
   language: string
@@ -274,6 +279,7 @@ export interface DataAdapter {
     isRecheck?: boolean,
     fieldId?: string,
   ): Promise<Evaluation>
+  createAlert?(field: Field, risk: RiskAssessment): Promise<AlertCreateResult>
   listAlerts(fields: Field[], scenario?: DemoScenario): Promise<AlertFeed>
   listReminders(fieldId?: string): Promise<Reminder[]>
   createReminder(fieldId: string, intervalHours: number): Promise<Reminder>

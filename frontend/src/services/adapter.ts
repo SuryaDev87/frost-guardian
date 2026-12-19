@@ -16,6 +16,9 @@ export const dataAdapter: DataAdapter = {
   get isDemo() {
     return resolveAdapter().isDemo
   },
+  get createAlert() {
+    return resolveAdapter().createAlert
+  },
   listFields: () => resolveAdapter().listFields(),
   getField: (fieldId) => resolveAdapter().getField(fieldId),
   createField: (input) => resolveAdapter().createField(input),

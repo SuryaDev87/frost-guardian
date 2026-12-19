@@ -109,19 +109,31 @@ def _path_param(event, name: str) -> str:
     return str(params.get(name) or "")
 
 
+def _owner_id(event) -> str | None:
+    authorizer = (event.get("requestContext") or {}).get("authorizer") or {}
+    lambda_context = authorizer.get("lambda") or {}
+    user_id = lambda_context.get("user_id")
+    return user_id if isinstance(user_id, str) and user_id else None
+
+
 def lambda_handler(event, context=None, store=None):
     route = _route(event)
     store = store or core.get_state_store()
+    owner_id = _owner_id(event)
     try:
         if route == "POST /alerts":
             payload = _body(event)
+            field = payload["field"]
+            if isinstance(field, dict):
+                field = {key: value for key, value in field.items() if key != "owner_id"}
             record = core.create_alert(
-                payload["field"],
+                field,
                 payload["risk"],
                 payload.get("decision"),
                 note=payload.get("note", ""),
                 cycle_key=payload.get("cycle_key"),
                 store=store,
+                owner_id=owner_id,
             )
             duplicate = bool(record.get("duplicate"))
             return _response(
@@ -129,11 +141,13 @@ def lambda_handler(event, context=None, store=None):
             )
         if route == "GET /alerts":
             params = event.get("queryStringParameters") or {}
-            records = core.list_alert_records(params.get("field_id"), store=store)
+            records = core.list_alert_records(
+                params.get("field_id"), store=store, owner_id=owner_id
+            )
             alerts = [core.public_alert(record) for record in records]
             return _response(200, {"alerts": alerts, "count": len(alerts)})
         if route == "GET /alerts/{alert_id}":
-            record = core.get_alert_record(_path_id(event), store=store)
+            record = core.get_alert_record(_path_id(event), store=store, owner_id=owner_id)
             return _response(200, core.public_alert(record))
         if route == "POST /alerts/{alert_id}/ack":
             payload = _body(event) if (event.get("body") or "").strip() else {}
@@ -142,10 +156,11 @@ def lambda_handler(event, context=None, store=None):
                 text=payload.get("text", ""),
                 source=payload.get("source", "api"),
                 store=store,
+                owner_id=owner_id,
             )
             return _response(200, core.public_alert(record))
         if route == "POST /alerts/{alert_id}/escalate":
-            record = core.escalate_alert(_path_id(event), store=store)
+            record = core.escalate_alert(_path_id(event), store=store, owner_id=owner_id)
             return _response(
                 200,
                 core.public_alert(record)
@@ -157,12 +172,16 @@ def lambda_handler(event, context=None, store=None):
         if route == "POST /risk-evaluations":
             payload = _body(event)
             record = core.save_risk_evaluation(
-                payload["field_id"], payload["evaluation"], payload.get("context"), store=store
+                payload["field_id"],
+                payload["evaluation"],
+                payload.get("context"),
+                store=store,
+                owner_id=owner_id,
             )
             return _response(200, record)
         if route == "GET /risk-evaluations/{field_id}":
             field_id = (event.get("pathParameters") or {}).get("field_id", "")
-            record = core.get_risk_evaluation(field_id, store=store)
+            record = core.get_risk_evaluation(field_id, store=store, owner_id=owner_id)
             return _response(200, record) if record else _response(404, {"error": "not found"})
         if route == "POST /notify/alert":
             payload = _body(event)
@@ -203,7 +222,9 @@ def lambda_handler(event, context=None, store=None):
             return _response(200, record)
         if route == "GET /notifications":
             params = event.get("queryStringParameters") or {}
-            feed = core.list_notification_feed(params.get("field_id"), store=store)
+            feed = core.list_notification_feed(
+                params.get("field_id"), store=store, owner_id=owner_id
+            )
             return _response(200, feed)
         if route == "POST /notifications":
             payload = _body(event)
@@ -220,6 +241,7 @@ def lambda_handler(event, context=None, store=None):
                 notification_id=payload.get("notification_id"),
                 simulated=bool(payload.get("simulated")),
                 store=store,
+                owner_id=owner_id,
             )
             return _response(200 if record.get("duplicate") else 201, record)
         if route == "POST /notifications/test":
@@ -239,6 +261,7 @@ def lambda_handler(event, context=None, store=None):
                 message=message,
                 field_name=field_name,
                 store=store,
+                owner_id=owner_id,
             )
             return _response(201, record)
         if route == "POST /notifications/{notification_id}/ack":
@@ -248,6 +271,7 @@ def lambda_handler(event, context=None, store=None):
                 text=payload.get("text", ""),
                 source=payload.get("source", "api"),
                 store=store,
+                owner_id=owner_id,
             )
             return _response(200, record)
         return _response(404, {"error": f"no route for '{route}'"})

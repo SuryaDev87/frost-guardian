@@ -168,6 +168,7 @@ def process_due_reminders(
                         recommendation=("Weather data is missing. Do not treat the crop as safe."),
                         field_name=field.get("name") or field.get("crop"),
                         notification_id=_notification_id(field_id, str(reminder.get("due_at"))),
+                        owner_id=field.get("owner_id"),
                     )
                     event["notification_id"] = notification.get("id")
                     event["duplicate_notification"] = bool(notification.get("duplicate"))
@@ -194,16 +195,17 @@ def process_due_reminders(
                     "reminder_id": reminder_id,
                     "scenario": scenario or "live",
                 },
+                owner_id=field.get("owner_id"),
             )
 
             alert_id = None
             duplicate_alert = False
-            if decision == "alert":
+            if risk_level in ("high", "critical"):
                 record = api.create_alert(
                     field,
                     risk,
-                    decision,
-                    cycle_key=risk.get("worst_hour") or None,
+                    "alert",
+                    owner_id=field.get("owner_id"),
                 )
                 alert_id = record.get("id")
                 duplicate_alert = bool(record.get("duplicate"))
@@ -229,6 +231,7 @@ def process_due_reminders(
                     alert_id=alert_id,
                     field_name=field.get("name") or field.get("crop"),
                     notification_id=_notification_id(field_id, str(reminder.get("due_at"))),
+                    owner_id=field.get("owner_id"),
                 )
                 event["notification_id"] = notification.get("id")
                 event["duplicate_notification"] = bool(notification.get("duplicate"))

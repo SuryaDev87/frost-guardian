@@ -144,6 +144,48 @@ describe('http adapter', () => {
     )
   })
 
+  it('creates a frost alert through the persistent alert endpoint', async () => {
+    vi.stubEnv('VITE_FG_API_BASE_URL', 'https://api.example.test')
+    const fetchMock = mockFetch(201, {
+      id: 'al_1234567890abcdef',
+      duplicate: false,
+    })
+    const result = await apiAdapter.createAlert(
+      {
+        field_id: 'abc12345',
+        name: 'Iceland field',
+        parent_name: 'Farmer',
+        child_name: 'Child',
+        crop: 'mustard',
+        stage: 'flowering',
+        lat: 64.1466,
+        lon: -21.9426,
+      },
+      {
+        score: 95,
+        risk_level: 'critical',
+        confidence: 'high',
+        worst_hour: '2026-12-19T04:00',
+        min_temp_c: -1,
+        effective_min_c: -1,
+        critical_c: 2,
+        crop: 'mustard',
+        stage: 'flowering',
+        reasons: [],
+      },
+    )
+    const body = JSON.parse(String((fetchMock.mock.calls[0]?.[1] as RequestInit).body))
+
+    expect(result).toEqual({ id: 'al_1234567890abcdef', duplicate: false })
+    expect(body.decision).toBe('alert')
+    expect(body.field.field_id).toBe('abc12345')
+    expect(body.risk.risk_level).toBe('critical')
+    expect(fetchMock).toHaveBeenCalledWith(
+      'https://api.example.test/alerts',
+      expect.objectContaining({ method: 'POST' }),
+    )
+  })
+
   it('reports a clear error when no API address is set', async () => {
     vi.stubEnv('VITE_FG_API_BASE_URL', '')
     await expect(apiAdapter.listFields()).rejects.toBeInstanceOf(ApiError)

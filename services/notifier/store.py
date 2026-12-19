@@ -87,11 +87,13 @@ class LocalStateStore:
             self._write(state)
             return record
 
-    def list_alerts(self, field_id: str | None = None) -> list[dict]:
+    def list_alerts(self, field_id: str | None = None, owner_id: str | None = None) -> list[dict]:
         with self._lock:
             alerts = list(self._read()["alerts"].values())
         if field_id is not None:
             alerts = [alert for alert in alerts if alert.get("field_id") == field_id]
+        if owner_id is not None:
+            alerts = [alert for alert in alerts if alert.get("owner_id") == owner_id]
         return sorted(alerts, key=lambda alert: alert.get("created_at", ""), reverse=True)
 
     def claim_escalation(self, alert_id: str, now_iso: str) -> tuple[dict, bool]:
@@ -192,11 +194,15 @@ class LocalStateStore:
             self._write(state)
             return record
 
-    def list_notifications(self, field_id: str | None = None) -> list[dict]:
+    def list_notifications(
+        self, field_id: str | None = None, owner_id: str | None = None
+    ) -> list[dict]:
         with self._lock:
             items = list(self._read()["notifications"].values())
         if field_id is not None:
             items = [n for n in items if n.get("field_id") == field_id]
+        if owner_id is not None:
+            items = [n for n in items if n.get("owner_id") == owner_id]
         return sorted(items, key=lambda n: n.get("created_at", ""), reverse=True)
 
 
@@ -304,7 +310,7 @@ class DynamoDBStateStore:
         )
         return record
 
-    def list_alerts(self, field_id: str | None = None) -> list[dict]:
+    def list_alerts(self, field_id: str | None = None, owner_id: str | None = None) -> list[dict]:
         alerts: list[dict] = []
         start_key = None
         while True:
@@ -320,7 +326,9 @@ class DynamoDBStateStore:
                 if item.get("type") != "alert":
                     continue
                 record = _from_dynamo(item.get("data", {}))
-                if field_id is None or record.get("field_id") == field_id:
+                if (field_id is None or record.get("field_id") == field_id) and (
+                    owner_id is None or record.get("owner_id") == owner_id
+                ):
                     alerts.append(record)
             start_key = page.get("LastEvaluatedKey")
             if not start_key:
@@ -464,10 +472,14 @@ class DynamoDBStateStore:
         )
         return record
 
-    def list_notifications(self, field_id: str | None = None) -> list[dict]:
+    def list_notifications(
+        self, field_id: str | None = None, owner_id: str | None = None
+    ) -> list[dict]:
         items = self._scan_type("notification")
         if field_id is not None:
             items = [n for n in items if n.get("field_id") == field_id]
+        if owner_id is not None:
+            items = [n for n in items if n.get("owner_id") == owner_id]
         return sorted(items, key=lambda n: n.get("created_at", ""), reverse=True)
 
     def _scan_type(self, item_type: str) -> list[dict]:

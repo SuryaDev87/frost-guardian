@@ -121,6 +121,8 @@ def create_alert(
     note: str = "",
     cycle_key: str | None = None,
     wait_seconds: float | None = None,
+    owner_id: str | None = None,
+    now_fn=None,
 ) -> dict:
     if mode() == "cloud":
         body = {"field": field, "risk": risk, "decision": decision, "note": note}
@@ -130,7 +132,14 @@ def create_alert(
     from notifier import core
 
     return core.create_alert(
-        field, risk, decision, note, cycle_key=cycle_key, wait_seconds=wait_seconds
+        field,
+        risk,
+        decision,
+        note,
+        cycle_key=cycle_key,
+        wait_seconds=wait_seconds,
+        owner_id=owner_id or field.get("owner_id"),
+        now_fn=now_fn,
     )
 
 
@@ -170,7 +179,12 @@ def escalate_alert(alert_id: str) -> dict:
     return core.public_alert(record)
 
 
-def save_risk_evaluation(field_id: str, evaluation: dict, context: dict | None = None) -> dict:
+def save_risk_evaluation(
+    field_id: str,
+    evaluation: dict,
+    context: dict | None = None,
+    owner_id: str | None = None,
+) -> dict:
     if mode() == "cloud":
         return _http(
             "POST",
@@ -179,7 +193,7 @@ def save_risk_evaluation(field_id: str, evaluation: dict, context: dict | None =
         )
     from notifier import core
 
-    return core.save_risk_evaluation(field_id, evaluation, context)
+    return core.save_risk_evaluation(field_id, evaluation, context, owner_id=owner_id)
 
 
 def get_risk_evaluation(field_id: str) -> dict | None:
@@ -309,6 +323,7 @@ def create_notification(
     alert_id: str | None = None,
     field_name: str | None = None,
     notification_id: str | None = None,
+    owner_id: str | None = None,
 ) -> dict:
     body = {
         "field_id": field_id,
@@ -337,6 +352,7 @@ def create_notification(
         alert_id=alert_id,
         field_name=field_name,
         notification_id=notification_id,
+        owner_id=owner_id,
     )
 
 

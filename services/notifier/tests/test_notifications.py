@@ -3,7 +3,8 @@ from datetime import UTC, datetime
 
 import pytest
 from notifier import core, handler
-from notifier.store import LocalStateStore
+from notifier import store as state_store
+from notifier.store import DynamoDBStateStore, LocalStateStore
 
 T0 = datetime(2026, 12, 18, 12, 0, tzinfo=UTC)
 FIELD = {
@@ -195,3 +196,208 @@ def test_notification_ack_route_handles_alert_and_notification():
         store=state,
     )
     assert missing["statusCode"] == 404
+
+
+def test_outbox_alert_appears_in_owner_feed(monkeypatch):
+    monkeypatch.setenv("FG_NOTIFY_CHANNEL", "outbox")
+    state = LocalStateStore()
+    alert = core.create_alert(
+        {**FIELD, "owner_id": "u_owner1"},
+        RISK,
+        "alert",
+        cycle_key="night-inapp",
+        wait_seconds=60,
+        store=state,
+        now_fn=lambda: T0,
+    )
+    assert alert["channel"] == "outbox"
+    assert alert["delivery_status"] == "queued"
+    assert alert["simulated"] is True
+
+    feed = core.list_notification_feed("abc12345", owner_id="u_owner1", store=state)
+    assert feed["count"] == 1
+    assert feed["unread_count"] == 1
+    assert feed["notifications"][0]["id"] == alert["id"]
+    assert feed["notifications"][0]["type"] == "frost_alert"
+    other_feed = core.list_notification_feed("abc12345", owner_id="u_other", store=state)
+    assert other_feed["count"] == 0
+
+
+def test_persisted_alert_is_in_the_authenticated_owner_feed_only():
+    state = LocalStateStore()
+    request = {
+        "routeKey": "POST /alerts",
+        "body": json.dumps(
+            {
+                "field": {**FIELD, "owner_id": "u_attacker"},
+                "risk": RISK,
+                "decision": "alert",
+                "owner_id": "u_attacker",
+            }
+        ),
+        "requestContext": {"authorizer": {"lambda": {"user_id": "u_owner1"}}},
+    }
+
+    created = handler.lambda_handler(request, store=state)
+    assert created["statusCode"] == 201
+    alert = json.loads(created["body"])
+    assert state.get_alert(alert["id"])["owner_id"] == "u_owner1"
+    assert (
+        handler.lambda_handler(
+            {
+                "routeKey": "GET /alerts/{alert_id}",
+                "pathParameters": {"alert_id": alert["id"]},
+                "requestContext": {"authorizer": {"lambda": {"user_id": "u_other"}}},
+            },
+            store=state,
+        )["statusCode"]
+        == 404
+    )
+
+    created_notification = handler.lambda_handler(
+        {
+            "routeKey": "POST /notifications",
+            "body": json.dumps(
+                {
+                    "field_id": "abc12345",
+                    "type": "test",
+                    "title": "Owner-scoped",
+                    "message": "Stored notification",
+                    "owner_id": "u_attacker",
+                }
+            ),
+            "requestContext": {"authorizer": {"lambda": {"user_id": "u_owner1"}}},
+        },
+        store=state,
+    )
+    assert created_notification["statusCode"] == 201
+    notification = json.loads(created_notification["body"])
+    assert state.get_notification(notification["id"])["owner_id"] == "u_owner1"
+    colliding_notification = handler.lambda_handler(
+        {
+            "routeKey": "POST /notifications",
+            "body": json.dumps(
+                {
+                    "field_id": "abc12345",
+                    "type": "test",
+                    "title": "Collision",
+                    "message": "Must not disclose the existing notification",
+                    "notification_id": notification["id"],
+                }
+            ),
+            "requestContext": {"authorizer": {"lambda": {"user_id": "u_other"}}},
+        },
+        store=state,
+    )
+    assert colliding_notification["statusCode"] == 404
+
+    owner_alerts = handler.lambda_handler(
+        {
+            "routeKey": "GET /alerts",
+            "requestContext": {"authorizer": {"lambda": {"user_id": "u_owner1"}}},
+        },
+        store=state,
+    )
+    owner_feed = handler.lambda_handler(
+        {
+            "routeKey": "GET /notifications",
+            "requestContext": {"authorizer": {"lambda": {"user_id": "u_owner1"}}},
+        },
+        store=state,
+    )
+    other_alerts = handler.lambda_handler(
+        {
+            "routeKey": "GET /alerts",
+            "requestContext": {"authorizer": {"lambda": {"user_id": "u_other"}}},
+        },
+        store=state,
+    )
+    other_feed = handler.lambda_handler(
+        {
+            "routeKey": "GET /notifications",
+            "requestContext": {"authorizer": {"lambda": {"user_id": "u_other"}}},
+        },
+        store=state,
+    )
+
+    assert json.loads(owner_alerts["body"])["count"] == 1
+    feed = json.loads(owner_feed["body"])
+    assert feed["count"] == 2
+    assert feed["unread_count"] == 2
+    assert {item["type"] for item in feed["notifications"]} == {"frost_alert", "test"}
+    other_ack = handler.lambda_handler(
+        {
+            "routeKey": "POST /notifications/{notification_id}/ack",
+            "pathParameters": {"notification_id": alert["id"]},
+            "body": "{}",
+            "requestContext": {"authorizer": {"lambda": {"user_id": "u_other"}}},
+        },
+        store=state,
+    )
+    assert other_ack["statusCode"] == 404
+    assert json.loads(other_alerts["body"])["count"] == 0
+    assert json.loads(other_feed["body"])["count"] == 0
+
+
+def test_configured_dynamodb_store_persists_owner_scoped_alert_feed(monkeypatch):
+    class ConditionalFailure(Exception):
+        response = {"Error": {"Code": "ConditionalCheckFailedException"}}
+
+    class FakeTable:
+        def __init__(self):
+            self.items = {}
+
+        def put_item(self, Item, ConditionExpression=None):
+            key = (Item["pk"], Item["sk"])
+            if ConditionExpression and key in self.items:
+                raise ConditionalFailure()
+            self.items[key] = Item
+
+        def get_item(self, Key):
+            item = self.items.get((Key["pk"], Key["sk"]))
+            return {"Item": item} if item else {}
+
+        def scan(self, **kwargs):
+            return {"Items": list(self.items.values())}
+
+        def delete_item(self, Key):
+            self.items.pop((Key["pk"], Key["sk"]), None)
+
+    configured_store = DynamoDBStateStore(table=FakeTable())
+    monkeypatch.setenv("FG_STATE_TABLE", "frost-state")
+    monkeypatch.setattr(state_store, "DynamoDBStateStore", lambda _name: configured_store)
+    request_context = {"authorizer": {"lambda": {"user_id": "u_owner1"}}}
+    created = handler.lambda_handler(
+        {
+            "routeKey": "POST /alerts",
+            "body": json.dumps(
+                {"field": {**FIELD, "owner_id": "u_attacker"}, "risk": RISK, "decision": "alert"}
+            ),
+            "requestContext": request_context,
+        }
+    )
+    assert created["statusCode"] == 201
+    duplicate = handler.lambda_handler(
+        {
+            "routeKey": "POST /alerts",
+            "body": json.dumps({"field": FIELD, "risk": RISK, "decision": "alert"}),
+            "requestContext": request_context,
+        }
+    )
+    assert duplicate["statusCode"] == 200
+    assert json.loads(duplicate["body"])["duplicate"] is True
+
+    owner_feed = handler.lambda_handler(
+        {"routeKey": "GET /notifications", "requestContext": request_context}
+    )
+    other_feed = handler.lambda_handler(
+        {
+            "routeKey": "GET /notifications",
+            "requestContext": {"authorizer": {"lambda": {"user_id": "u_other"}}},
+        }
+    )
+    feed = json.loads(owner_feed["body"])
+    assert feed["count"] == 1
+    assert feed["unread_count"] == 1
+    assert feed["notifications"][0]["type"] == "frost_alert"
+    assert json.loads(other_feed["body"])["count"] == 0

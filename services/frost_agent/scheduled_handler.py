@@ -44,14 +44,16 @@ def run_scheduled_check(
                 field_id,
                 evaluation,
                 context={"phase": phase, "scenario": scenario or "live"},
+                owner_id=field.get("owner_id"),
             )
             event["decision"] = decision
-            if decision == "alert":
+            if risk.get("risk_level") in ("high", "critical"):
                 record = clients.create_alert(
                     field,
                     risk,
-                    decision,
-                    cycle_key=risk.get("worst_hour") or None,
+                    "alert",
+                    owner_id=field.get("owner_id"),
+                    now_fn=now_fn,
                 )
                 event["alert_id"] = record.get("id")
                 event["delivery_status"] = record.get("delivery_status")

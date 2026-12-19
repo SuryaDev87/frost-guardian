@@ -1,4 +1,5 @@
 import json
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from frost_agent import clients, scheduled_handler
@@ -47,12 +48,145 @@ def test_scheduled_check_creates_one_alert_and_records_risk(tmp_path):
     stored = clients.get_risk_evaluation(field["field_id"])
     assert stored["evaluation"]["decision"] == "alert"
     assert stored["context"]["phase"] == "evening"
+    notification_feed = clients.list_notifications(field["field_id"])
+    assert notification_feed["unread_count"] == 1
+    assert notification_feed["notifications"][0]["type"] == "frost_alert"
 
     again = scheduled_handler.run_scheduled_check(scenario="frost")
     duplicate_event = next(e for e in again if e.get("phase") == "evening")
     assert duplicate_event["duplicate"] is True
     assert duplicate_event["alert_id"] == field_event["alert_id"]
     assert len(outbox_files(tmp_path, "alert")) == 1
+
+
+@pytest.mark.parametrize(
+    ("risk_level", "score"),
+    [("high", 80), ("critical", 95)],
+)
+def test_scheduled_check_persists_high_and_critical_risk(risk_level, score, monkeypatch):
+    field = make_field()
+    risk = {
+        "score": score,
+        "risk_level": risk_level,
+        "confidence": "low",
+        "worst_hour": "2026-12-19T04:00",
+        "min_temp_c": -1.0,
+        "recommendations": ["Protect the crop."],
+    }
+    monkeypatch.setattr(
+        clients,
+        "evaluate_risk",
+        lambda *args, **kwargs: {"risk": risk, "decision": "recheck"},
+    )
+
+    events = scheduled_handler.run_scheduled_check(scenario="mild")
+    alert_event = next(event for event in events if event.get("field_id") == field["field_id"])
+
+    assert alert_event["alert_id"]
+    assert alert_event["duplicate"] is False
+    records = clients.list_alerts(field["field_id"])
+    assert len(records) == 1
+    assert records[0]["risk"]["risk_level"] == risk_level
+
+
+@pytest.mark.parametrize(("risk_level", "score"), [("low", 20), ("moderate", 55)])
+def test_scheduled_check_does_not_alert_low_or_moderate_risk(risk_level, score, monkeypatch):
+    field = make_field()
+    risk = {
+        "score": score,
+        "risk_level": risk_level,
+        "confidence": "high",
+        "worst_hour": "2026-12-19T04:00",
+        "min_temp_c": 2.0,
+    }
+    monkeypatch.setattr(
+        clients,
+        "evaluate_risk",
+        lambda *args, **kwargs: {"risk": risk, "decision": "alert"},
+    )
+
+    events = scheduled_handler.run_scheduled_check(scenario="mild")
+
+    field_event = next(event for event in events if event.get("field_id") == field["field_id"])
+    assert "alert_id" not in field_event
+    assert clients.list_alerts(field["field_id"]) == []
+
+
+def test_continuous_danger_realerts_after_six_hours_without_refresh_duplicates(
+    monkeypatch,
+):
+    field = make_field()
+    risk = {
+        "score": 95,
+        "risk_level": "critical",
+        "confidence": "high",
+        "worst_hour": "2026-12-19T04:00",
+        "min_temp_c": -1.0,
+    }
+    monkeypatch.setattr(
+        clients,
+        "evaluate_risk",
+        lambda *args, **kwargs: {"risk": risk, "decision": "alert"},
+    )
+    start = datetime(2026, 12, 19, 5, 50, tzinfo=UTC)
+
+    first = scheduled_handler.run_scheduled_check(now_fn=lambda: start)
+    clients.acknowledge_alert(first[0]["alert_id"])
+    repeated = scheduled_handler.run_scheduled_check(now_fn=lambda: start + timedelta(minutes=11))
+    re_alert = scheduled_handler.run_scheduled_check(
+        now_fn=lambda: start + timedelta(hours=6, minutes=1)
+    )
+
+    assert (
+        next(event for event in repeated if event.get("field_id") == field["field_id"])["duplicate"]
+        is True
+    )
+    assert (
+        next(event for event in re_alert if event.get("field_id") == field["field_id"])["duplicate"]
+        is False
+    )
+    assert len(clients.list_alerts(field["field_id"])) == 2
+
+
+def test_scheduled_alert_is_scoped_to_field_owner_in_local_json_storage(monkeypatch):
+    from field_registry import core as field_registry_core
+    from notifier import core as notifier_core
+
+    field = field_registry_core.get_store().create(
+        {
+            "name": "Owner's Iceland field",
+            "child_name": "Aarav",
+            "parent_name": "Farmer",
+            "crop": "mustard",
+            "stage": "flowering",
+            "lat": 64.1466,
+            "lon": -21.9426,
+        },
+        owner_id="u_owner1",
+    )
+    risk = {
+        "score": 95,
+        "risk_level": "critical",
+        "confidence": "high",
+        "worst_hour": "2026-12-19T04:00",
+        "min_temp_c": -1.0,
+    }
+    monkeypatch.setattr(
+        clients,
+        "evaluate_risk",
+        lambda *args, **kwargs: {"risk": risk, "decision": "alert"},
+    )
+
+    events = scheduled_handler.run_scheduled_check()
+    field_event = next(event for event in events if event.get("field_id") == field["field_id"])
+
+    assert field_event["alert_id"]
+    owner_feed = notifier_core.list_notification_feed(owner_id="u_owner1")
+    other_feed = notifier_core.list_notification_feed(owner_id="u_other")
+    assert owner_feed["count"] == 1
+    assert owner_feed["unread_count"] == 1
+    assert owner_feed["notifications"][0]["field_id"] == field["field_id"]
+    assert other_feed["count"] == 0
 
 
 def test_one_field_failure_does_not_stop_other_fields(monkeypatch):

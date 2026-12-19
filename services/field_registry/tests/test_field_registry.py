@@ -61,3 +61,62 @@ def test_handler_routes(store):
         ]
         == 400
     )
+
+
+def test_authenticated_field_owner_comes_from_authorizer_and_scopes_access(store):
+    created = handler.lambda_handler(
+        {
+            "routeKey": "POST /fields",
+            "body": json.dumps({**VALID, "owner_id": "u_attacker"}),
+            "requestContext": {"authorizer": {"lambda": {"user_id": "u_owner1"}}},
+        },
+        store=store,
+    )
+    field = json.loads(created["body"])
+    assert store.get(field["field_id"])["owner_id"] == "u_owner1"
+    assert "owner_id" not in field
+
+    owner_fields = handler.lambda_handler(
+        {
+            "routeKey": "GET /fields",
+            "requestContext": {"authorizer": {"lambda": {"user_id": "u_owner1"}}},
+        },
+        store=store,
+    )
+    other_fields = handler.lambda_handler(
+        {
+            "routeKey": "GET /fields",
+            "requestContext": {"authorizer": {"lambda": {"user_id": "u_other"}}},
+        },
+        store=store,
+    )
+    other_field = handler.lambda_handler(
+        {
+            "routeKey": "GET /fields/{field_id}",
+            "pathParameters": {"field_id": field["field_id"]},
+            "requestContext": {"authorizer": {"lambda": {"user_id": "u_other"}}},
+        },
+        store=store,
+    )
+    other_update = handler.lambda_handler(
+        {
+            "routeKey": "PATCH /fields/{field_id}",
+            "pathParameters": {"field_id": field["field_id"]},
+            "body": json.dumps({"name": "Changed by another user"}),
+            "requestContext": {"authorizer": {"lambda": {"user_id": "u_other"}}},
+        },
+        store=store,
+    )
+    other_delete = handler.lambda_handler(
+        {
+            "routeKey": "DELETE /fields/{field_id}",
+            "pathParameters": {"field_id": field["field_id"]},
+            "requestContext": {"authorizer": {"lambda": {"user_id": "u_other"}}},
+        },
+        store=store,
+    )
+    assert len(json.loads(owner_fields["body"])) == 1
+    assert json.loads(other_fields["body"]) == []
+    assert other_field["statusCode"] == 404
+    assert other_update["statusCode"] == 404
+    assert other_delete["statusCode"] == 404
