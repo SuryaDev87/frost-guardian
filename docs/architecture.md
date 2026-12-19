@@ -41,8 +41,9 @@ flowchart LR
 4. `risk_engine` compares the forecast with the crop/stage rule and returns score, confidence,
    four-level risk, reasons, recommendations and data-quality notes. Missing temperature data
    raises `InsufficientData` (HTTP 422), never "safe".
-5. When the decision is `alert`, `notifier` creates one alert for that field/night (duplicate
-   safe) and attempts delivery once. Delivery states are honest: `queued`+`simulated=true`
+5. When the decision is `alert`, `notifier` creates an owner-scoped alert and attempts delivery
+   once. Repeated checks for the same owner and field are suppressed for six hours; ongoing risk
+   can alert again in a later window. Delivery states are honest: `queued`+`simulated=true`
    for outbox, `sent` when WhatsApp accepts a message with an id, `delivered` only when a
    provider confirms delivery directly.
 6. The farmer acknowledges in the app (or through a future inbound webhook). An acknowledgement

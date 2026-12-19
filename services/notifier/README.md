@@ -42,8 +42,9 @@ state.
   `failed`. The Telegram sender is written but has **not been tested against the real Telegram
   API**.
 - Alert creation is refused for `recheck` and `ignore`.
-- Duplicate field/cycle requests return the existing alert without sending again. Escalation is
-  atomically claimed so duplicate scheduler runs do not send twice.
+- Repeated alerts for the same owner and field are suppressed for six hours. A still-dangerous
+  field can alert again in a later window, even when its forecast cycle key has not changed.
+  Escalation is atomically claimed so duplicate scheduler runs do not send twice.
 - Escalation is refused unless delivery succeeded, the parent has not acknowledged, and the wait
   period (`FG_REPLY_WAIT_SECONDS`, default 2700) has ended.
 - Storage errors and delivery errors are sanitized before saving/returning; tokens and private

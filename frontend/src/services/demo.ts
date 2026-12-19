@@ -1,3 +1,4 @@
+import { dictionaries } from '../i18n'
 import type {
   AiExplanation,
   AlertFeed,
@@ -9,6 +10,7 @@ import type {
   FieldInput,
   Forecast,
   ForecastHour,
+  Language,
   NotificationFeed,
   NotificationRecord,
   Reminder,
@@ -28,6 +30,26 @@ const DEMO_FIELDS_KEY = 'fg.demo.fields.v1'
 export const DEMO_ALERT_STATE_KEY = 'fg.demo.alertState.v1'
 const DEMO_REMINDERS_KEY = 'fg.demo.reminders.v1'
 const DEMO_NOTIFICATIONS_KEY = 'fg.demo.notifications.v1'
+const DEMO_CUSTOM_ALERTS_KEY = 'fg.demo.customAlerts.v1'
+const DEMO_DELETED_ALERTS_KEY = 'fg.demo.deletedAlerts.v1'
+
+function readDeletedAlertIds(): string[] {
+  try {
+    const raw = window.localStorage.getItem(DEMO_DELETED_ALERTS_KEY)
+    const parsed = raw ? (JSON.parse(raw) as unknown) : []
+    return Array.isArray(parsed) ? (parsed as string[]) : []
+  } catch {
+    return []
+  }
+}
+
+function writeDeletedAlertIds(ids: string[]) {
+  try {
+    window.localStorage.setItem(DEMO_DELETED_ALERTS_KEY, JSON.stringify(ids))
+  } catch {
+    // Ignore storage failures.
+  }
+}
 
 // PROVISIONAL thresholds, mirroring services/risk_engine/data/crop_rules.json.
 const CRITICAL_C: Record<string, Record<string, number>> = {
@@ -312,8 +334,41 @@ export function makeDemoEvaluation(
   }
 }
 
+function readCustomAlerts(): import('./types').AlertRecord[] {
+  try {
+    const raw = window.localStorage.getItem(DEMO_CUSTOM_ALERTS_KEY)
+    const parsed = raw ? (JSON.parse(raw) as unknown) : []
+    return Array.isArray(parsed) ? (parsed as import('./types').AlertRecord[]) : []
+  } catch {
+    return []
+  }
+}
+
+function writeCustomAlerts(items: import('./types').AlertRecord[]) {
+  try {
+    window.localStorage.setItem(DEMO_CUSTOM_ALERTS_KEY, JSON.stringify(items))
+  } catch {
+    // Demo alerts still work in memory.
+  }
+}
+
 function buildDemoAlerts(fields: Field[], scenario: DemoScenario): AlertFeed {
   const state = readAlertState()
+  const custom = readCustomAlerts().map((item) => {
+    const stored = state[item.id] ?? {}
+    const acknowledged = Boolean(stored.acknowledged)
+    const escalated = !acknowledged && Boolean(stored.escalated)
+    return {
+      ...item,
+      acknowledgement: (acknowledged ? 'confirmed' : 'awaiting') as import('./types').AckState,
+      escalation: (acknowledged
+        ? 'not_needed'
+        : escalated
+          ? 'escalated'
+          : 'waiting_period') as import('./types').EscalationState,
+    }
+  })
+  const deletedIds = new Set(readDeletedAlertIds())
   const alerts = fields.flatMap((field) => {
     let evaluation: Evaluation
     try {
@@ -330,6 +385,7 @@ function buildDemoAlerts(fields: Field[], scenario: DemoScenario): AlertFeed {
     if (evaluation.decision === 'ignore') return []
     const isAlert = evaluation.decision === 'alert'
     const id = `demo-${field.field_id}-${scenario}`
+    if (deletedIds.has(id)) return []
     const stored = state[id] ?? {}
     const acknowledged = isAlert && Boolean(stored.acknowledged)
     const escalated = isAlert && !acknowledged && Boolean(stored.escalated)
@@ -359,7 +415,7 @@ function buildDemoAlerts(fields: Field[], scenario: DemoScenario): AlertFeed {
       } satisfies import('./types').AlertRecord,
     ]
   })
-  return { available: true, alerts }
+  return { available: true, alerts: [...custom, ...alerts] }
 }
 
 let demoFields = seedFields()
@@ -407,6 +463,7 @@ function buildDemoNotificationFeed(fieldId?: string): NotificationFeed {
       id: alert.id,
       field_id: alert.field_id,
       field_name: alert.field_name,
+      crop: alert.crop,
       type: 'frost_alert',
       title: 'Frost warning',
       message: alert.message,
@@ -529,6 +586,23 @@ export const demoAdapter: DataAdapter = {
     writeAlertState(state)
   },
 
+  async deleteAlert(alertId) {
+    const custom = readCustomAlerts()
+    const filtered = custom.filter((item) => item.id !== alertId)
+    if (filtered.length !== custom.length) {
+      writeCustomAlerts(filtered)
+    } else {
+      const deleted = new Set(readDeletedAlertIds())
+      deleted.add(alertId)
+      writeDeletedAlertIds(Array.from(deleted))
+    }
+    const state = readAlertState()
+    if (alertId in state) {
+      delete state[alertId]
+      writeAlertState(state)
+    }
+  },
+
   async escalateAlert(alertId) {
     const state = readAlertState()
     state[alertId] = {
@@ -543,16 +617,16 @@ export const demoAdapter: DataAdapter = {
     const fields = readStoredFields()
     const field = fields.find((item) => item.field_id === fieldId)
     if (!field) throw new Error('Field not found.')
+    const dict =
+      dictionaries[(language as Language) in dictionaries ? (language as Language) : 'en']
+    const qSuffix = question.trim() ? ` ("${question.trim()}")` : ''
     const explanation: AiExplanation = {
       field_id: fieldId,
       language,
       ai_generated: false,
       model_provider: 'demo-template',
-      explanation:
-        language === 'hi'
-          ? 'यह डेमो व्याख्या है। असली AI व्याख्या के लिए कनेक्टेड मोड में सर्वर पर Gemini सेट करें। जोखिम का स्तर फसल नियमों से तय होता है, AI से नहीं।'
-          : `This is a simulated demo explanation${question ? ` for your question "${question}"` : ''}. Connect the backend with a configured AI model (Gemini/Ollama) for real AI explanations. The risk level is always decided by the deterministic crop rules, not by AI.`,
-      source: 'Simulated demo explanation (not generated by an AI model).',
+      explanation: dict['ai.demoExplanation'].replace('{question}', qSuffix),
+      source: dict['ai.demoSourceLabel'],
     }
     return explanation
   },
@@ -565,6 +639,8 @@ export const demoAdapter: DataAdapter = {
     return makeDemoEvaluation(forecast, crop, stage, isRecheck, fieldId)
   },
 
+  async saveRiskEvaluation() {},
+
   async listAlerts(fields, scenario = 'frost') {
     return buildDemoAlerts(fields, scenario)
   },
@@ -574,14 +650,16 @@ export const demoAdapter: DataAdapter = {
     return fieldId ? reminders.filter((item) => item.field_id === fieldId) : reminders
   },
 
-  async createReminder(fieldId: string, intervalHours: number) {
+  async createReminder(fieldId: string, intervalHours: number, message = '') {
     const reminders = readStoredReminders()
     const now = new Date()
     const existing = reminders.find((item) => item.field_id === fieldId)
+    const cleanMsg = message.trim()
     const record: Reminder = {
       id: existing?.id ?? `rm_demo_${fieldId}`,
       field_id: fieldId,
       interval_hours: intervalHours,
+      message: cleanMsg || null,
       due_at: new Date(now.getTime() + intervalHours * 3600_000).toISOString(),
       created_at: existing?.created_at ?? now.toISOString(),
       updated_at: now.toISOString(),
@@ -628,6 +706,29 @@ export const demoAdapter: DataAdapter = {
     return record
   },
 
+  async sendTestAlert(field) {
+    const targetField = field ?? readStoredFields()[0]
+    const now = new Date().toISOString()
+    const record: import('./types').AlertRecord = {
+      id: `demo-manual-${Math.random().toString(16).slice(2, 10)}`,
+      field_id: targetField?.field_id ?? '8ef1a744',
+      field_name: targetField?.name ?? "Papa's mustard field",
+      crop: targetField?.crop ?? 'mustard',
+      decision: 'alert',
+      severity: 'critical',
+      created_at: now,
+      channel: 'Demo outbox (simulated)',
+      delivery: 'simulated_outbox',
+      acknowledgement: 'awaiting',
+      escalation: 'waiting_period',
+      message:
+        'Simulated frost warning: low temperature is expected tonight. This is demo data, not a real message.',
+      simulated: true,
+    }
+    writeCustomAlerts([record, ...readCustomAlerts()])
+    return record
+  },
+
   async acknowledgeNotification(notificationId: string) {
     if (notificationId.startsWith('demo-')) {
       const state = readAlertState()
@@ -647,6 +748,16 @@ export const demoAdapter: DataAdapter = {
             }
           : item,
       ),
+    )
+  },
+
+  async deleteNotification(notificationId: string) {
+    if (notificationId.startsWith('demo-')) {
+      await demoAdapter.deleteAlert(notificationId)
+      return
+    }
+    writeStoredNotifications(
+      readStoredNotifications().filter((item) => item.id !== notificationId),
     )
   },
 
@@ -678,16 +789,23 @@ export const demoAdapter: DataAdapter = {
         false,
         field.field_id,
       )
+      const customNote = (reminder.message ?? '').trim()
       const notification: NotificationRecord = {
         id: `nt_demo_${Math.random().toString(16).slice(2, 10)}`,
         field_id: field.field_id,
         field_name: field.name,
+        crop: field.crop,
+        custom_note: customNote || null,
         type: 'reminder',
         title: `Simulated risk update: ${evaluation.risk.risk_level}`,
-        message: `Simulated scheduled check: ${evaluation.risk.risk_level} frost risk, forecast low ${evaluation.risk.min_temp_c}°C. ${evaluation.risk.recommendations?.[0] ?? ''}`,
+        message: `${customNote ? `Reminder note: ${customNote}. ` : ''}Simulated scheduled check: ${evaluation.risk.risk_level} frost risk, forecast low ${evaluation.risk.min_temp_c}°C. ${evaluation.risk.recommendations?.[0] ?? ''}`,
         risk_level: evaluation.risk.risk_level,
         decision: evaluation.decision,
         recommendation: evaluation.risk.recommendations?.[0] ?? null,
+        worst_hour: evaluation.risk.worst_hour,
+        min_temp_c: evaluation.risk.min_temp_c,
+        score: evaluation.risk.score,
+        check_status: 'ok',
         created_at: now.toISOString(),
         acknowledgement_status: 'pending',
         channel: 'demo_inapp',

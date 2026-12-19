@@ -9,7 +9,6 @@ import {
   Button,
   buttonStyles,
   Card,
-  Checkbox,
   EmptyState,
   ErrorNotice,
   LoadingBlock,
@@ -609,14 +608,7 @@ export function FieldsPage() {
                     </p>
                   </div>
                 </div>
-                <div className="mt-2">
-                  <Checkbox
-                    label={t('fields.formWhatsappConsent')}
-                    hint={t('fields.formWhatsappConsentHelp')}
-                    checked={form.whatsapp_consent}
-                    onChange={(value) => updateField('whatsapp_consent', value)}
-                  />
-                </div>
+                <p className="mt-3 text-xs text-muted">{t('family.whatsappNote')}</p>
               </div>
             </div>
           </div>

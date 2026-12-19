@@ -6,7 +6,13 @@ import json
 import os
 import time
 
-from strands import tool
+try:
+    from strands import tool
+except ImportError:  # allow importing tool helpers in [dev]-only test environments
+
+    def tool(fn):
+        return fn
+
 
 from . import clients
 
@@ -37,12 +43,16 @@ def _alert_delivery_ok(result: dict) -> bool:
     if not isinstance(result, dict):
         return False
     channel = result.get("channel")
+    if channel == "in_app":
+        return result.get("ok") is True or result.get("delivery_status") == "in_app"
     if channel == "whatsapp":
         return result.get("ok") is True and bool(result.get("message_id"))
     if channel == "telegram":
         return result.get("ok") is True
     if channel == "outbox":
-        return result.get("kind") == "alert" and bool(result.get("file"))
+        return (result.get("kind") == "alert" and bool(result.get("file"))) or result.get(
+            "delivery_status"
+        ) == "queued"
     return False
 
 
@@ -99,13 +109,20 @@ def send_alert_to_parent(field_id: str, note: str = "") -> str:
         )
     clients.clear_reply(field_id)
     try:
-        result = clients.send_alert(field, risk, note)
+        result = clients.create_alert(
+            field,
+            risk,
+            decision,
+            note=note,
+            cycle_key=risk.get("worst_hour") or None,
+            wait_seconds=_reply_wait_seconds(),
+        )
     except Exception as exc:
         return _refuse(
             f"refused: alert delivery failed for field {field_id}: {exc}. The alert was not sent.",
             delivered=False,
         )
-    if not _alert_delivery_ok(result):
+    if not _alert_delivery_ok(result) or result.get("delivery_status") == "failed":
         return _refuse(
             f"refused: alert delivery was not confirmed for field {field_id}. "
             "The alert was not sent.",
@@ -173,6 +190,14 @@ def escalate_to_child(field_id: str) -> str:
             remaining_seconds=round(remaining, 1),
             wait_seconds=wait_seconds,
         )
+    alerts = clients.list_alerts(field_id)
+    if alerts:
+        latest = alerts[0]
+        try:
+            result = clients.escalate_alert(latest["id"])
+            return json.dumps({**result, "allowed": True, "escalated": True}, ensure_ascii=False)
+        except Exception as exc:
+            return _refuse(f"refused: {exc}")
     result = clients.send_escalation(field, risk)
     return json.dumps({**result, "allowed": True, "escalated": True}, ensure_ascii=False)
 

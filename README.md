@@ -17,23 +17,28 @@ receives the warning, and the family gets an escalation if there is no reply.
 
 ## What it does
 
-1. A farmer or child registers **any number of real fields**: name, crop, growth stage,
-   coordinates or searched place, parent and child contacts.
+1. A farmer or child creates an account (email, mobile, or name) and registers **any number
+   of real fields**: name, crop, growth stage, coordinates or searched place, and family contacts.
 2. For each field, the backend fetches the **real Open-Meteo hourly forecast** for that
    field's coordinates and evaluates frost risk with the **deterministic risk engine**.
 3. The risk engine returns a score, confidence, four-level risk
    (low / moderate / high / critical), reasons and **crop- and stage-specific guidance**.
    Missing weather data returns "insufficient data", never "safe".
-4. When risk is high, an alert is created once per field and night (duplicate-safe).
-5. The alert appears as an **in-app notification**. The UI shows delivery status honestly:
-   local outbox is simulated, WhatsApp is `sent` when Meta accepts the message, and
-   `delivered` is never claimed without a delivery receipt.
+4. When risk is high or critical, an alert is saved and shown in the inbox. Repeated checks are
+   deduplicated for six hours, then an ongoing dangerous field can alert again.
+5. The alert appears in your **in-app web dashboard inbox** (`in_app` default) with a red unread
+   notifier badge. Users can acknowledge or delete older alerts/notifications directly from the
+   **Alerts** page. Delivery status is shown honestly: `in_app` is stored in your inbox, local
+   outbox is simulated, WhatsApp is `sent` when Meta accepts the message, and `delivered` is never
+   claimed without a delivery receipt.
 6. If the backend WhatsApp service is configured and the field has WhatsApp consent, the
    alert goes to the farmer on **WhatsApp** (official Meta WhatsApp Business Cloud API).
 7. If the farmer does not acknowledge within the wait period (default 45 minutes), the
    **family contact is escalated**. Escalation is idempotent and recorded in persistent history.
 8. A **Strands agent** (Google Gemini, Ollama or Amazon Bedrock) explains the deterministic
-   result in simple Hindi or English. The agent never decides risk or sends alerts on its own.
+   result in the selected language, rendered as formatted guidance with **Listen / Pause / Resume /
+   Restart** voice playback and live word highlighting. The agent never decides risk or sends
+   alerts on its own.
 9. **Demo mode** lets a judge run the complete flow with labelled sample data and simulated
    acknowledgement/escalation. **Connected mode** uses the real backend and never falls back
    to demo data.
@@ -142,16 +147,17 @@ reminder step for due reminders only. These test triggers return `403` when dev 
 disabled (`FG_ENABLE_DEV_ENDPOINTS=false`, or a production-like environment with
 `FG_STATE_TABLE` set).
 
-### 4. Inspect notifications and acknowledge them
+### 4. Inspect notifications, test alerts, and manage history
 
-- Open **Settings -> Notification testing** or the field page notification history.
+- Open **Alerts** or a field's detail page to view frost alerts, reminders, and escalations,
+  acknowledge items without page reloads, or delete older items/clear acknowledged history.
+- Use **Settings -> Notification testing** to send a test notification (`POST /notifications/test`),
+  trigger a dev frost alert (`POST /alerts/test`), schedule a reminder with an optional note
+  (`POST /reminders`), or run due reminders (`POST /scheduled/reminders` with `force=true`).
 - `GET /notifications` returns in-app notifications and frost alerts with type, field, timestamp,
   acknowledgement status, unread count and honest delivery state.
-- `POST /notifications/{id}/ack` acknowledges an alert (`al_...`) or stored notification (`nt_...`).
-- `POST /notifications/test` creates a test in-app notification (dev-only).
-- In-app delivery is shown as `Stored in app (confirmed in app)`. Local outbox delivery is shown
-  as simulated/queued. WhatsApp acceptance is shown as `sent` only when Meta returned a message
-  id.
+- `POST /notifications/{id}/ack` acknowledges an alert (`al_...`) or stored notification (`nt_...`),
+  and `DELETE /alerts/{id}` / `DELETE /notifications/{id}` remove items from history.
 
 ### 5. What works locally vs what needs AWS or credentials
 
@@ -181,6 +187,7 @@ tests. Services talk only through the HTTP contracts in
 
 | Service | Job | Status |
 |---|---|---|
+| [`auth`](services/auth) | User signup/login (email/mobile/name), profile/avatar, account deletion, `BearerAuthorizer` | Working locally; DynamoDB store mock-tested |
 | [`forecast`](services/forecast) | Hourly Open-Meteo forecast with short cache, source and fetch timestamp | Working; live network calls tested manually, failure paths tested with mocks |
 | [`risk_engine`](services/risk_engine) | Deterministic risk score, confidence, 4-level risk, crop guidance | Working; thresholds provisional |
 | [`field_registry`](services/field_registry) | Fields, crops, contacts, WhatsApp consent, updates, deletes | Working; DynamoDB adapter mock-tested |
@@ -219,7 +226,8 @@ Copy [.env.example](.env.example). Key variables (details in [docs/setup.md](doc
 
 ## Notifications and escalation
 
-Workflow: risk evaluation → alert creation (duplicate-safe) → in-app notification →
+Workflow: risk evaluation → owner-scoped alert creation (six-hour repeat deduplication) →
+in-app notification →
 WhatsApp when configured and consented → acknowledgement tracking → family escalation after
 the wait period.
 
@@ -246,8 +254,8 @@ the wait period.
   The repo-root `.env` was also not loaded by the local API/CLI. Both are fixed: `.env` loads
   automatically, missing provider extras explain the install command, and missing
   `GEMINI_API_KEY` returns a clear `503` message.
-- Gemini setup: `pip install -e ".[gemini]"`, set `FG_MODEL_PROVIDER=gemini`,
-  `GEMINI_API_KEY`, optional `FG_MODEL_ID` (default `gemini-2.5-flash`).
+- **Gemini** setup: `pip install -e ".[gemini]"`, set `FG_MODEL_PROVIDER=gemini`,
+  `GEMINI_API_KEY`, optional `FG_MODEL_ID` (default `gemini-3.5-flash-lite`).
   Check Google's free-tier and billing terms. The automated tests use mocks; a real-provider test
   runs only when `GEMINI_API_KEY` is present.
 
@@ -282,7 +290,9 @@ cd frontend && npm run lint && npm run typecheck && npm test && npm run build
   Strands is not bundled there yet.
 - Frontend connected mode was tested with mocked fetch and local handlers, not in a live
   browser against a deployed API.
-- Non-English/non-Hindi languages use English fallback for the newest UI strings.
+- Non-English/non-Hindi regional UI strings (Telugu, Tamil, Kannada, Malayalam, Bengali, Marathi,
+  Gujarati, Odia, Punjabi) are translated in the frontend dictionaries, but have not yet been
+  reviewed by native-speaker agriculture experts.
 - Voice gateway and hosting are not built.
 
 ## Contributing and safety

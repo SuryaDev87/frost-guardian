@@ -255,14 +255,15 @@ def clear_reply(field_id: str) -> None:
     # Cloud mode keeps acknowledgement history on alert records; a new cycle has a new alert.
 
 
-def create_reminder(field_id: str, interval_hours: int) -> dict:
+def create_reminder(field_id: str, interval_hours: int, message: str = "") -> dict:
     if mode() == "cloud":
-        return _http(
-            "POST", "/reminders", body={"field_id": field_id, "interval_hours": interval_hours}
-        )
+        body: dict[str, object] = {"field_id": field_id, "interval_hours": interval_hours}
+        if message:
+            body["message"] = message
+        return _http("POST", "/reminders", body=body)
     from notifier import core
 
-    return core.create_reminder(field_id, interval_hours)
+    return core.create_reminder(field_id, interval_hours, message=message)
 
 
 def list_reminders(field_id: str | None = None) -> list[dict]:
@@ -322,6 +323,14 @@ def create_notification(
     recommendation: str | None = None,
     alert_id: str | None = None,
     field_name: str | None = None,
+    crop: str | None = None,
+    custom_note: str | None = None,
+    parent_name: str | None = None,
+    child_name: str | None = None,
+    worst_hour: str | None = None,
+    min_temp_c: float | None = None,
+    score: float | None = None,
+    check_status: str | None = None,
     notification_id: str | None = None,
     owner_id: str | None = None,
 ) -> dict:
@@ -335,6 +344,14 @@ def create_notification(
         "recommendation": recommendation,
         "alert_id": alert_id,
         "field_name": field_name,
+        "crop": crop,
+        "custom_note": custom_note,
+        "parent_name": parent_name,
+        "child_name": child_name,
+        "worst_hour": worst_hour,
+        "min_temp_c": min_temp_c,
+        "score": score,
+        "check_status": check_status,
         "notification_id": notification_id,
     }
     if mode() == "cloud":
@@ -351,6 +368,14 @@ def create_notification(
         recommendation=recommendation,
         alert_id=alert_id,
         field_name=field_name,
+        crop=crop,
+        custom_note=custom_note,
+        parent_name=parent_name,
+        child_name=child_name,
+        worst_hour=worst_hour,
+        min_temp_c=min_temp_c,
+        score=score,
+        check_status=check_status,
         notification_id=notification_id,
         owner_id=owner_id,
     )

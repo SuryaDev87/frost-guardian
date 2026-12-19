@@ -3,9 +3,45 @@
 **Rule: update this file every time new progress is made.** Add or change the items, the
 status, the verification notes, and the changelog in the same change as the work.
 
-Last updated: 2026-12-18
-Development branch: `surya`
+Last updated: 2026-12-19
+Development branch: `ayushmani`
 Architecture: local-first (no AWS account, deployment, or billing required)
+
+## 2026-12-19 user auth, web dashboard inbox, AI speech & history management milestone
+
+- **User Auth & Isolation (`services/auth`):** Added DynamoDB-backed (`UsersTable`) and local JSON
+  (`.local/users.json`) authentication (`POST /auth/signup`, `POST /auth/login`, `GET /auth/me`,
+  `PATCH /auth/me`, `DELETE /auth/me`) plus `BearerAuthorizer` scoping fields, alerts, reminders,
+  and notifications by `owner_id`. Sign-in accepts email, mobile number, or display name.
+  Added optional profile photo upload (`avatar_url` resized client-side, initial-letter fallback),
+  password show/hide toggle, and cascading account deletion across user, fields, and state.
+- **In-App Web Dashboard Inbox & Alerts Page:** Made `in_app` the default delivery channel for
+  alerts and notifications, synced the red unread badge across Frost Alerts and Inbox
+  notifications, and updated `AlertsPage` to display both frost alerts and notifications (`test`,
+  `reminder`, `escalation`) with field links and in-place optimistic acknowledgements (no page
+  reload flash). Removed duplicated history from `SettingsPage`, keeping only the dev triggers
+  (`POST /notifications/test`, `POST /alerts/test`, optional reminder note, forced reminder run).
+- **Delete Older Alerts & Notifications:** Added `DELETE /alerts/{alert_id}` and
+  `DELETE /notifications/{notification_id}` with `owner_id` isolation in `services/notifier`,
+  `infra/template.yaml`, `scripts/local_api.py`, `contracts/openapi.yaml`, and demo mode
+  (`fg.demo.deletedAlerts.v1`). `AlertsPage` provides per-item delete buttons plus
+  **Clear acknowledged alerts**, **Clear acknowledged**, and **Clear all** actions.
+- **AI Formatting, Gemini Default & Speech Reader:** Updated default `FG_MODEL_ID` to
+  `gemini-3.5-flash-lite`. Replaced raw text in `FieldDetailPage` with `AiExplanationBox`,
+  rendering markdown headings, lists, bold, and italics plus Web Speech API read-aloud
+  (`Listen` / `Pause` / `Resume` / `Restart`) in all 11 locales with exact-word pause/resume and
+  live `<mark>` highlighting.
+- **Multilingual Coverage:** Added translated keys for auth, avatars, AI speech, reminders, and
+  history deletion across all 11 dictionaries (`en`, `hi`, `te`, `ta`, `kn`, `ml`, `bn`, `mr`,
+  `gu`, `or`, `pa`).
+
+Latest verification (2026-12-19):
+- Backend: `184 pytest` passed (0 failed, 0 skipped), `ruff check .` & `ruff format --check .`
+  passed (`74 files`), `cfn-lint infra/template.yaml` passed, and local HTTP API smoke tests
+  passed for signup with `avatar_url`, `POST /alerts/test`, `POST /reminders` with custom note,
+  `DELETE /alerts/{id}`, `DELETE /notifications/{id}`, and `DELETE /auth/me`.
+- Frontend (`VITE_FG_DATA_MODE=demo`): `npm run lint`, `npm run typecheck`, `52 Vitest` tests
+  (5 files), and `npm run build` passed.
 
 ## 2026-12-18 verified local AWS handover milestone
 
@@ -201,16 +237,16 @@ were not re-run in this pass.
 
 ## Validation results
 
-Latest validation on `ayushmani`:
+Latest validation on `ayushmani` (2026-12-19):
 
-- Backend (`field_registry` + repo lint/SAM): 17 pytest tests passed in `services/field_registry`;
-  `ruff check .` passed; `ruff format --check .` passed (55 files); `cfn-lint infra/template.yaml`
-  passed. (Full `pytest` suite was not re-run after `ayushmani` changes; earlier `surya` run had
-  106 passed.)
-- Frontend: `npm run lint` passed; `npm run typecheck` passed; 32 Vitest tests passed in 5 files;
+- Backend: `184 pytest` passed (0 failed, 0 skipped); `ruff check .` passed; `ruff format --check .`
+  passed (74 files); `cfn-lint infra/template.yaml` passed.
+- Frontend: `npm run lint` passed; `npm run typecheck` passed; `52 Vitest` tests passed in 5
+  files (`http.test.ts` 17, `demo.test.ts` 8, `i18n.test.tsx` 4, `ui.test.tsx` 20, `App.test.tsx` 3);
   `npm run build` passed.
-- Local HTTP API smoke test with curl passed on `surya`. Connected-mode frontend was tested with
-  mocked fetch and local `vite build`/Vitest checks.
+- Local HTTP API smoke tests passed for user signup/login/avatar/delete-account cascade,
+  `POST /alerts/test`, `POST /reminders` with optional note, `DELETE /alerts/{id}`, and
+  `DELETE /notifications/{id}`.
 
 ## Not verified yet
 
@@ -265,6 +301,21 @@ Latest validation on `ayushmani`:
 
 ## Changelog
 
+- 2026-12-19: Added `services/auth` (DynamoDB/local JSON user accounts, login by email/mobile/name,
+  `BearerAuthorizer`, optional `avatar_url` on signup & profile, cascading `DELETE /auth/me`),
+  switched default notification delivery to `in_app` dashboard inbox, added `POST /alerts/test`,
+  `DELETE /alerts/{alert_id}`, and `DELETE /notifications/{notification_id}`, moved notification
+  history out of Settings onto `AlertsPage` + `FieldDetailPage` without reload flashes, upgraded
+  `AiExplanationBox` with markdown formatting + pause/resume/restart speech + word highlighting,
+  updated default Gemini model to `gemini-3.5-flash-lite`, and updated all 11 language files.
+  Verified with 184 pytest tests, `ruff`, `cfn-lint`, local HTTP smoke tests, and 52 Vitest tests.
+- 2026-12-18: Verified merged `surya` + `ayushmani` updates on current workspace and fixed
+  four integration issues: (1) added `/reminders*` and `/notifications*` HTTP API events to
+  `NotifierFunction` in `infra/template.yaml`; (2) made `strands` imports lazy/optional in
+  `frost_agent/agent.py`, `tools.py`, and `explain.py` plus `importorskip("strands")` on the live
+  Gemini test so `pytest` passes under `.[dev]`; (3) expanded `/explain` and `contracts/openapi.yaml`
+  to accept all 11 frontend languages; and (4) included `crop` on `frost_alert` feed items and
+  localized notification feed alerts in `FieldDetailPage` and `SettingsPage`.
 - 2026-12-18: Reliability milestone on `surya`: fixed `.env` loading and AI provider dependency
   errors, added persistent field reminders (6 intervals) processed by the existing scheduled
   handler with an honest missing-weather path and alert escalation reuse, added guarded test

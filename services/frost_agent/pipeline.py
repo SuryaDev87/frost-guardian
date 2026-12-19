@@ -51,7 +51,7 @@ def run_check(
     if record.get("duplicate") and record.get("acknowledgement_status") == "acknowledged":
         summary["events"].append({"acknowledged": True})
         return summary
-    if record.get("delivery_status") not in ("delivered", "queued"):
+    if record.get("delivery_status") not in ("delivered", "sent", "queued", "in_app"):
         return summary
 
     if simulate_reply:

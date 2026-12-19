@@ -43,7 +43,8 @@ _SAFE_ID = re.compile(r"[A-Za-z0-9_-]{1,64}")
 DEFAULT_REPLY_WAIT_SECONDS = 2700
 ALERT_REPEAT_SECONDS = 6 * 60 * 60
 REMINDER_INTERVALS = (1, 6, 12, 24, 48, 168)
-NOTIFICATION_TYPES = ("reminder", "test")
+NOTIFICATION_TYPES = ("reminder", "test", "escalation")
+DELIVERY_OK_STATUSES = ("delivered", "sent", "queued", "in_app")
 
 
 class NotifierError(Exception):
@@ -117,7 +118,16 @@ def _hour_of(timestamp: str) -> str:
 
 
 def render_alert(field: dict, risk: dict, note: str = "") -> str:
-    """Hindi frost alert for the parent. NOTE: have a native speaker review this wording."""
+    """Render a frost alert for the field's language (English or Hindi)."""
+    if str(field.get("language") or "hi").strip().lower() == "en":
+        crop = str(field.get("crop") or "crop")
+        text = (
+            f"⚠️ Frost warning: Tonight around {_hour_of(risk['worst_hour'])} the temperature "
+            f"may drop to {risk['min_temp_c']:.0f}°C. Your {crop} crop could be harmed. "
+            "Please do light watering before midnight and prepare smoke at the field edge. "
+            "Reply if you have questions."
+        )
+        return f"{text}\n{note}" if note else text
     crop = CROP_NAMES_HI.get(field["crop"], field["crop"])
     text = (
         f"⚠️ पाले की चेतावनी: आज रात लगभग {_hour_of(risk['worst_hour'])} बजे तापमान "
@@ -260,8 +270,22 @@ def _send_whatsapp(to: str, text: str, kind: str) -> dict:
     }
 
 
+def _deliver_in_app(to: str, text: str, kind: str) -> dict:
+    return {
+        "channel": "in_app",
+        "kind": kind,
+        "to": to,
+        "ok": True,
+        "in_app": True,
+        "simulated": False,
+        "sent_at": datetime.now(UTC).isoformat(),
+    }
+
+
 def deliver(to: str, text: str, kind: str, field: dict | None = None) -> dict:
-    channel = os.getenv("FG_NOTIFY_CHANNEL", "outbox")
+    channel = os.getenv("FG_NOTIFY_CHANNEL", "in_app")
+    if channel == "in_app":
+        return _deliver_in_app(to, text, kind)
     if channel == "whatsapp":
         if not field or field.get("whatsapp_consent") is not True:
             raise NotifierError(
@@ -276,7 +300,7 @@ def deliver(to: str, text: str, kind: str, field: dict | None = None) -> dict:
 
 
 def _recipient(field: dict, role: str) -> str:
-    channel = os.getenv("FG_NOTIFY_CHANNEL", "outbox")
+    channel = os.getenv("FG_NOTIFY_CHANNEL", "in_app")
     if role == "parent":
         phone = field.get("contact_phone")
         return (
@@ -343,11 +367,13 @@ def public_alert(record: dict) -> dict:
 def _field_snapshot(field: dict) -> dict:
     keys = (
         "field_id",
+        "owner_id",
         "name",
         "child_name",
         "parent_name",
         "crop",
         "stage",
+        "language",
         "parent_chat_id",
         "child_chat_id",
         "contact_phone",
@@ -370,6 +396,10 @@ def _result_state(result: dict | None, kind: str) -> tuple[str, bool, str | None
     if not isinstance(result, dict):
         return "failed", False, None, "invalid delivery result"
     channel = result.get("channel")
+    if channel == "in_app":
+        if result.get("kind") == kind and result.get("ok") is True:
+            return "in_app", False, "in_app", None
+        return "failed", False, "in_app", "in-app delivery failed"
     if channel == "whatsapp":
         if result.get("kind") == kind and result.get("ok") is True and result.get("message_id"):
             # Provider accepted the message; delivery receipt needs a webhook (not built).
@@ -393,15 +423,16 @@ def create_alert(
     note: str = "",
     cycle_key: str | None = None,
     wait_seconds: float | None = None,
+    owner_id: str | None = None,
     store=None,
     now_fn=None,
     deliver_fn=None,
-    owner_id: str | None = None,
 ) -> dict:
     """Create one alert for an `alert` decision, then try delivery once.
 
-    Duplicate calls for the same field and cycle return the existing record without sending
-    again. Safety rule: only decision == 'alert' can create or deliver an alert.
+    Repeated calls for the same owner and field are suppressed for six hours. A new
+    six-hour window gets a new ID, even when the forecast cycle key is unchanged.
+    Safety rule: only decision == 'alert' can create or deliver an alert.
     """
     if decision != "alert":
         raise AlertRefused(f"alert refused: decision is '{decision}', not 'alert'")
@@ -414,24 +445,26 @@ def create_alert(
     now = _now(now_fn)
     now_iso = now.isoformat()
     resolved_owner = owner_id if owner_id is not None else field.get("owner_id")
-    if cycle_key is None:
-        recent_alert = next(
-            (
-                alert
-                for alert in store.list_alerts(field_id, owner_id=resolved_owner)
-                if (created_at := _parse_iso(alert.get("created_at")))
-                and now - created_at < timedelta(seconds=ALERT_REPEAT_SECONDS)
-            ),
-            None,
-        )
-        if recent_alert:
-            return {**recent_alert, "duplicate": True}
-    cycle = cycle_key or f"risk-{int(now.timestamp() // ALERT_REPEAT_SECONDS)}"
+    recent_alert = next(
+        (
+            alert
+            for alert in store.list_alerts(field_id, owner_id=resolved_owner)
+            if (created_at := _parse_iso(alert.get("created_at")))
+            and now - created_at < timedelta(seconds=ALERT_REPEAT_SECONDS)
+        ),
+        None,
+    )
+    if recent_alert:
+        return {**recent_alert, "duplicate": True}
+    repeat_window = int(now.timestamp() // ALERT_REPEAT_SECONDS)
     alert_id = (
         "al_"
-        + hashlib.sha256(f"{resolved_owner or ''}|{field_id}|{cycle}".encode()).hexdigest()[:16]
+        + hashlib.sha256(f"{resolved_owner or ''}|{field_id}|{repeat_window}".encode()).hexdigest()[
+            :16
+        ]
     )
     wait = reply_wait_seconds(wait_seconds)
+    resolved_owner = owner_id if owner_id is not None else field.get("owner_id")
     record = {
         "id": alert_id,
         "field_id": field_id,
@@ -439,6 +472,8 @@ def create_alert(
         "field_name": field.get("name") or f"{str(field.get('crop', 'Field')).title()} field",
         "crop": field.get("crop", ""),
         "stage": field.get("stage", ""),
+        "parent_name": field.get("parent_name", ""),
+        "child_name": field.get("child_name", ""),
         "decision": "alert",
         "severity": _severity(float(risk.get("score", 0))),
         "status": "pending",
@@ -461,7 +496,7 @@ def create_alert(
         "reply_wait_seconds": wait,
         "message": render_alert(field, risk, note),
         "risk": risk,
-        "cycle_key": cycle,
+        "cycle_key": cycle_key,
         "escalation": {"status": "pending", "attempts": 0, "sent_at": None},
         "_field": _field_snapshot(field),
     }
@@ -481,8 +516,8 @@ def create_alert(
     if delivery_error or map_error:
         delivery_status, simulated = "failed", False
         delivery_error = delivery_error or map_error
-    delivered_at = now_iso if delivery_status == "delivered" else None
-    sent_at = now_iso if delivery_status in ("delivered", "sent", "queued") else None
+    delivered_at = now_iso if delivery_status in ("delivered", "in_app") else None
+    sent_at = now_iso if delivery_status in DELIVERY_OK_STATUSES else None
     provider_message_id = (
         result.get("message_id") if isinstance(result, dict) and result.get("message_id") else None
     )
@@ -529,9 +564,7 @@ def record_acknowledgement(
     """Record a parent/farmer acknowledgement. Idempotent; prevents future escalation."""
     alert_id = _safe_id(alert_id)
     store = store or get_state_store()
-    record = store.get_alert(alert_id)
-    if record is None or (owner_id is not None and record.get("owner_id") != owner_id):
-        raise AlertNotFound("alert not found")
+    record = get_alert_record(alert_id, owner_id=owner_id, store=store)
     if record.get("acknowledgement_status") == "acknowledged":
         return record
     now_iso = _now(now_fn).isoformat()
@@ -558,10 +591,10 @@ def escalate_alert(
     alert_id: str,
     field: dict | None = None,
     risk: dict | None = None,
+    owner_id: str | None = None,
     store=None,
     now_fn=None,
     send_fn=None,
-    owner_id: str | None = None,
 ) -> dict:
     """Escalate to the child only after delivery, no acknowledgement, and the wait period.
 
@@ -569,12 +602,10 @@ def escalate_alert(
     """
     alert_id = _safe_id(alert_id)
     store = store or get_state_store()
-    record = store.get_alert(alert_id)
-    if record is None or (owner_id is not None and record.get("owner_id") != owner_id):
-        raise AlertNotFound("alert not found")
+    record = get_alert_record(alert_id, owner_id=owner_id, store=store)
     if record.get("decision") != "alert":
         raise AlertRefused("escalation refused: decision is not 'alert'")
-    if record.get("delivery_status") not in ("delivered", "sent", "queued"):
+    if record.get("delivery_status") not in DELIVERY_OK_STATUSES:
         raise AlertRefused("escalation refused: alert delivery was not successful")
     if record.get("acknowledgement_status") == "acknowledged":
         raise AlertRefused("escalation refused: parent already acknowledged the alert")
@@ -619,7 +650,8 @@ def escalate_alert(
         delivery_status, simulated = "failed", False
         escalation_error = escalation_error or map_error
     now_iso = now.isoformat()
-    if delivery_status in ("delivered", "sent", "queued"):
+    if delivery_status in DELIVERY_OK_STATUSES:
+        esc_status = "in_app" if delivery_status == "in_app" else "sent"
         escalation.update(
             status="sent",
             sent_at=now_iso,
@@ -634,6 +666,32 @@ def escalate_alert(
             escalation_sent_at=now_iso,
             escalation_error=None,
         )
+        try:
+            create_notification(
+                field_id=claimed.get("field_id"),
+                owner_id=claimed.get("owner_id"),
+                notification_type="escalation",
+                title="Family escalation",
+                message=render_escalation(target_field, target_risk),
+                risk_level=target_risk.get("risk_level") or claimed.get("severity"),
+                decision="alert",
+                recommendation=(target_risk.get("recommendations") or [None])[0],
+                alert_id=alert_id,
+                field_name=claimed.get("field_name"),
+                crop=claimed.get("crop"),
+                parent_name=target_field.get("parent_name"),
+                child_name=target_field.get("child_name"),
+                worst_hour=target_risk.get("worst_hour"),
+                min_temp_c=target_risk.get("min_temp_c"),
+                score=target_risk.get("score"),
+                notification_id=f"nt_esc_{alert_id[3:]}" if alert_id.startswith("al_") else None,
+                simulated=simulated,
+                store=store,
+                now_fn=now_fn,
+            )
+        except NotifierError:
+            pass
+        _ = esc_status
     else:
         escalation.update(status="failed", error=escalation_error, simulated=False)
         claimed.update(escalation_status="failed", escalation_error=escalation_error)
@@ -722,6 +780,7 @@ def public_reminder(record: dict) -> dict:
         "id",
         "field_id",
         "interval_hours",
+        "message",
         "due_at",
         "created_at",
         "updated_at",
@@ -746,19 +805,34 @@ def parse_interval_hours(value) -> int:
     return interval
 
 
-def create_reminder(field_id: str, interval_hours, store=None, now_fn=None) -> dict:
+def create_reminder(
+    field_id: str,
+    interval_hours,
+    message: str = "",
+    owner_id: str | None = None,
+    store=None,
+    now_fn=None,
+) -> dict:
     """Create or reschedule the single active reminder for a field. Times are UTC."""
     field_id = _safe_id(str(field_id or ""))
     interval = parse_interval_hours(interval_hours)
+    if message is not None and not isinstance(message, str):
+        raise NotifierError("reminder message must be text")
+    clean_message = (message or "").strip()[:300]
     store = store or get_state_store()
     now = _now(now_fn)
     reminder_id = reminder_id_for(field_id)
     existing = store.get_reminder(reminder_id)
+    if existing and owner_id is not None and existing.get("owner_id") not in (None, owner_id):
+        raise ReminderNotFound("reminder not found")
     due_at = (now + timedelta(hours=interval)).isoformat()
+    resolved_owner = owner_id if owner_id is not None else (existing or {}).get("owner_id")
     record = {
         "id": reminder_id,
         "field_id": field_id,
+        "owner_id": resolved_owner,
         "interval_hours": interval,
+        "message": clean_message or None,
         "due_at": due_at,
         "created_at": existing.get("created_at") if existing else now.isoformat(),
         "updated_at": now.isoformat(),
@@ -772,23 +846,31 @@ def create_reminder(field_id: str, interval_hours, store=None, now_fn=None) -> d
     return {**public_reminder(record), "rescheduled": existing is not None}
 
 
-def list_reminders(field_id: str | None = None, store=None) -> list[dict]:
+def list_reminders(
+    field_id: str | None = None, owner_id: str | None = None, store=None
+) -> list[dict]:
     if field_id is not None:
         field_id = _safe_id(field_id)
-    return [public_reminder(r) for r in (store or get_state_store()).list_reminders(field_id)]
+    return [
+        public_reminder(r)
+        for r in (store or get_state_store()).list_reminders(field_id, owner_id=owner_id)
+    ]
 
 
-def get_reminder_record(reminder_id: str, store=None) -> dict:
+def get_reminder_record(reminder_id: str, owner_id: str | None = None, store=None) -> dict:
     reminder_id = _safe_id(reminder_id)
     record = (store or get_state_store()).get_reminder(reminder_id)
-    if record is None:
+    if record is None or (owner_id is not None and record.get("owner_id") != owner_id):
         raise ReminderNotFound("reminder not found")
     return record
 
 
-def cancel_reminder(reminder_id: str, store=None) -> bool:
+def cancel_reminder(reminder_id: str, owner_id: str | None = None, store=None) -> bool:
     reminder_id = _safe_id(reminder_id)
-    deleted = (store or get_state_store()).delete_reminder(reminder_id)
+    store = store or get_state_store()
+    if owner_id is not None:
+        get_reminder_record(reminder_id, owner_id=owner_id, store=store)
+    deleted = store.delete_reminder(reminder_id)
     if not deleted:
         raise ReminderNotFound("reminder not found")
     return True
@@ -803,10 +885,11 @@ def complete_reminder(
     check_status: str = "ok",
     store=None,
     now_fn=None,
+    owner_id: str | None = None,
 ) -> dict:
     """Advance a reminder to its next due time after a scheduled recheck."""
     store = store or get_state_store()
-    record = get_reminder_record(reminder_id, store=store)
+    record = get_reminder_record(reminder_id, owner_id=owner_id, store=store)
     now = _now(now_fn)
     checked = _parse_iso(checked_at) or now
     interval = int(record.get("interval_hours", 1))
@@ -877,12 +960,20 @@ def public_notification(record: dict) -> dict:
         "id",
         "field_id",
         "field_name",
+        "crop",
+        "custom_note",
+        "parent_name",
+        "child_name",
         "type",
         "title",
         "message",
         "risk_level",
         "decision",
         "recommendation",
+        "worst_hour",
+        "min_temp_c",
+        "score",
+        "check_status",
         "alert_id",
         "created_at",
         "updated_at",
@@ -909,11 +1000,19 @@ def create_notification(
     recommendation: str | None = None,
     alert_id: str | None = None,
     field_name: str | None = None,
+    crop: str | None = None,
+    custom_note: str | None = None,
+    parent_name: str | None = None,
+    child_name: str | None = None,
+    worst_hour: str | None = None,
+    min_temp_c: float | None = None,
+    score: float | None = None,
+    check_status: str | None = None,
     notification_id: str | None = None,
     simulated: bool = False,
+    owner_id: str | None = None,
     store=None,
     now_fn=None,
-    owner_id: str | None = None,
 ) -> dict:
     """Store an in-app notification. IDs can be deterministic to prevent duplicates."""
     if notification_type not in NOTIFICATION_TYPES:
@@ -932,12 +1031,20 @@ def create_notification(
         "field_id": field_id,
         "owner_id": owner_id,
         "field_name": (field_name or "")[:120] or None,
+        "crop": crop,
+        "custom_note": (custom_note or "").strip()[:300] or None,
+        "parent_name": parent_name,
+        "child_name": child_name,
         "type": notification_type,
         "title": (title or "Notification")[:160],
         "message": message.strip()[:2000],
         "risk_level": risk_level,
         "decision": decision,
         "recommendation": recommendation,
+        "worst_hour": worst_hour,
+        "min_temp_c": min_temp_c,
+        "score": score,
+        "check_status": check_status,
         "alert_id": alert_id,
         "created_at": now.isoformat(),
         "updated_at": now.isoformat(),
@@ -998,7 +1105,7 @@ def list_notification_feed(
     store=None,
     owner_id: str | None = None,
 ) -> dict:
-    """Unified in-app history: frost alerts plus reminder and test notifications."""
+    """Unified in-app history: frost alerts plus reminder, escalation, and test notifications."""
     store = store or get_state_store()
     if field_id is not None:
         field_id = _safe_id(field_id)
@@ -1010,12 +1117,18 @@ def list_notification_feed(
                 "id": record.get("id"),
                 "field_id": record.get("field_id"),
                 "field_name": record.get("field_name"),
+                "crop": record.get("crop"),
+                "parent_name": record.get("parent_name"),
+                "child_name": record.get("child_name"),
                 "type": "frost_alert",
                 "title": "Frost warning",
                 "message": record.get("message"),
                 "risk_level": risk.get("risk_level") or record.get("severity"),
                 "decision": "alert",
                 "recommendation": (risk.get("recommendations") or [None])[0],
+                "worst_hour": risk.get("worst_hour"),
+                "min_temp_c": risk.get("min_temp_c"),
+                "score": risk.get("score"),
                 "alert_id": record.get("id"),
                 "created_at": record.get("created_at"),
                 "acknowledgement_status": record.get("acknowledgement_status"),
@@ -1065,3 +1178,33 @@ def acknowledge_feed_item(
         now_fn=now_fn,
         owner_id=owner_id,
     )
+
+
+def delete_field_state(field_id: str, owner_id: str | None = None, store=None) -> dict:
+    field_id = _safe_id(field_id)
+    return (store or get_state_store()).delete_field_state(field_id, owner_id=owner_id)
+
+
+def delete_alert_record(alert_id: str, owner_id: str | None = None, store=None) -> dict:
+    alert_id = _safe_id(alert_id)
+    store = store or get_state_store()
+    record = store.get_alert(alert_id)
+    if record is None or (owner_id is not None and record.get("owner_id") != owner_id):
+        raise AlertNotFound("alert not found")
+    store.delete_alert(alert_id)
+    return {"deleted": True, "alert_id": alert_id}
+
+
+def delete_notification_record(
+    notification_id: str, owner_id: str | None = None, store=None
+) -> dict:
+    notification_id = _safe_id(notification_id)
+    store = store or get_state_store()
+    if notification_id.startswith("al_"):
+        deleted = delete_alert_record(notification_id, owner_id=owner_id, store=store)
+        return {"deleted": deleted["deleted"], "notification_id": notification_id}
+    record = store.get_notification(notification_id)
+    if record is None or (owner_id is not None and record.get("owner_id") != owner_id):
+        raise NotificationNotFound("notification not found")
+    store.delete_notification(notification_id)
+    return {"deleted": True, "notification_id": notification_id}

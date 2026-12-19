@@ -26,6 +26,10 @@ client = boto3.client(
 )
 
 TABLES = {
+    f"frost-guardian-users-{STAGE}": {
+        "KeySchema": [{"AttributeName": "pk", "KeyType": "HASH"}],
+        "AttributeDefinitions": [{"AttributeName": "pk", "AttributeType": "S"}],
+    },
     f"frost-guardian-fields-{STAGE}": {
         "KeySchema": [{"AttributeName": "field_id", "KeyType": "HASH"}],
         "AttributeDefinitions": [{"AttributeName": "field_id", "AttributeType": "S"}],

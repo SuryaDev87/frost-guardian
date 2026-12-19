@@ -9,8 +9,10 @@ import {
 import { Link } from 'react-router-dom'
 import { useI18n } from '../i18n'
 import { useAppData } from '../state/AppDataContext'
+import { useOptionalAuth } from '../state/AuthContext'
 import { StatusBanner } from '../components/StatusBanner'
 import { ForecastChart } from '../components/ForecastChart'
+import { UserAvatar } from '../components/UserAvatar'
 import {
   Badge,
   buttonStyles,
@@ -28,6 +30,8 @@ import {
   deliveryKey,
   escalationKey,
   formatAlertMessage,
+  localizedRecommendations,
+  localizeRiskReason,
   severityKey,
   stageLabel,
 } from '../lib/labels'
@@ -49,8 +53,10 @@ export function DashboardPage() {
     refresh,
   } = useAppData()
 
-  const profile = readStoredJson<{ name?: string }>('fg.profile.v1', {})
-  const greetingName = profile.name?.trim() || selectedField?.child_name || ''
+  const auth = useOptionalAuth()
+  const profile = readStoredJson<{ name?: string; avatarUrl?: string }>('fg.profile.v1', {})
+  const greetingName = auth?.user?.name || profile.name?.trim() || selectedField?.child_name || ''
+  const avatarUrl = auth?.user?.avatar_url ?? profile.avatarUrl
 
   if (loadingFields && fields.length === 0) {
     return <LoadingBlock label={t('common.loading')} />
@@ -87,21 +93,25 @@ export function DashboardPage() {
   const currentTemp = firstForecastTemp(forecast)
   const fieldAlerts = alerts.alerts.filter((alert) => alert.field_id === selectedField.field_id)
   const latestAlert = fieldAlerts[0]
-  const recommendations =
-    language === 'hi' && evaluation?.risk.recommendations_hi?.length
-      ? evaluation.risk.recommendations_hi
-      : (evaluation?.risk.recommendations ?? [])
+  const recommendations = evaluation
+    ? localizedRecommendations(evaluation.risk, language, t)
+    : []
 
   return (
     <div className="space-y-6">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-        <div>
+        <div className="flex items-center gap-3.5">
           {greetingName ? (
-            <h2 className="text-xl font-bold sm:text-2xl">
-              {t('dashboard.greeting', { name: greetingName })}
-            </h2>
+            <UserAvatar name={greetingName} avatarUrl={avatarUrl} size="lg" />
           ) : null}
-          <p className="mt-0.5 text-muted">{t('dashboard.greetingSub')}</p>
+          <div>
+            {greetingName ? (
+              <h2 className="text-xl font-bold sm:text-2xl">
+                {t('dashboard.greeting', { name: greetingName })}
+              </h2>
+            ) : null}
+            <p className="mt-0.5 text-muted">{t('dashboard.greetingSub')}</p>
+          </div>
         </div>
 
         <div className="flex flex-col gap-1.5 text-sm font-semibold sm:min-w-68">
@@ -217,7 +227,7 @@ export function DashboardPage() {
                       className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-forest-500"
                       aria-hidden="true"
                     />
-                    <span>{reason}</span>
+                    <span>{localizeRiskReason(reason, evaluation.risk, t, language)}</span>
                   </li>
                 ))}
               </ul>

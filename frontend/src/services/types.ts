@@ -202,6 +202,7 @@ export interface Reminder {
   id: string
   field_id: string
   interval_hours: number
+  message?: string | null
   due_at: string
   created_at: string
   updated_at: string
@@ -217,12 +218,20 @@ export interface NotificationRecord {
   id: string
   field_id?: string | null
   field_name?: string | null
+  crop?: string | null
+  custom_note?: string | null
+  parent_name?: string | null
+  child_name?: string | null
   type: string
   title: string
   message: string
   risk_level?: string | null
   decision?: string | null
   recommendation?: string | null
+  worst_hour?: string | null
+  min_temp_c?: number | null
+  score?: number | null
+  check_status?: string | null
   alert_id?: string | null
   created_at: string
   acknowledgement_status?: string | null
@@ -260,6 +269,35 @@ export interface ReminderRunResult {
   count: number
 }
 
+export interface AuthUser {
+  user_id: string
+  name: string
+  email: string
+  mobile: string
+  preferred_language?: string
+  avatar_url?: string | null
+  created_at?: string
+}
+
+export interface AuthSession {
+  token: string
+  user: AuthUser
+}
+
+export interface SignUpInput {
+  name: string
+  email: string
+  mobile: string
+  password: string
+  preferred_language?: string
+  avatar_url?: string | null
+}
+
+export interface LoginInput {
+  identifier: string
+  password: string
+}
+
 export interface DataAdapter {
   mode: 'demo' | 'api'
   isDemo: boolean
@@ -270,6 +308,7 @@ export interface DataAdapter {
   deleteField(fieldId: string): Promise<void>
   acknowledgeAlert(alertId: string): Promise<void>
   escalateAlert(alertId: string): Promise<void>
+  deleteAlert(alertId: string): Promise<void>
   explainRisk(fieldId: string, language: string, question?: string): Promise<AiExplanation>
   getForecast(field: Field, scenario?: DemoScenario): Promise<Forecast>
   evaluateRisk(
@@ -279,14 +318,17 @@ export interface DataAdapter {
     isRecheck?: boolean,
     fieldId?: string,
   ): Promise<Evaluation>
+  saveRiskEvaluation(fieldId: string, evaluation: Evaluation): Promise<void>
   createAlert?(field: Field, risk: RiskAssessment): Promise<AlertCreateResult>
   listAlerts(fields: Field[], scenario?: DemoScenario): Promise<AlertFeed>
   listReminders(fieldId?: string): Promise<Reminder[]>
-  createReminder(fieldId: string, intervalHours: number): Promise<Reminder>
+  createReminder(fieldId: string, intervalHours: number, message?: string): Promise<Reminder>
   cancelReminder(reminderId: string): Promise<void>
   listNotifications(fieldId?: string): Promise<NotificationFeed>
   sendTestNotification(fieldId?: string, fieldName?: string): Promise<NotificationRecord>
+  sendTestAlert(field?: Field): Promise<AlertRecord>
   acknowledgeNotification(notificationId: string): Promise<void>
+  deleteNotification(notificationId: string): Promise<void>
   runDueReminders(): Promise<ReminderRunResult>
 }
 

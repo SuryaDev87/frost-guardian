@@ -41,6 +41,7 @@ CROP_STAGES = {
 }
 _SAFE_ID = re.compile(r"[A-Za-z0-9_-]{1,64}")
 _PHONE = re.compile(r"\+?[0-9][0-9\s-]{5,18}")
+SUPPORTED_LANGUAGES = ("en", "hi", "te", "ta", "kn", "ml", "bn", "mr", "gu", "or", "pa")
 
 
 class ValidationError(ValueError):
@@ -112,8 +113,8 @@ def validate_field(data: dict) -> dict:
             f"known: {list(CROP_STAGES[cleaned['crop']])}"
         )
     language = str(data.get("language") or "hi").strip().lower()
-    if language not in ("en", "hi"):
-        raise ValidationError("language must be 'en' or 'hi'")
+    if language not in SUPPORTED_LANGUAGES:
+        raise ValidationError(f"language must be one of: {', '.join(SUPPORTED_LANGUAGES)}")
     cleaned.update(lat=lat, lon=lon, language=language)
     cleaned.update(_clean_optional(data))
     return cleaned
@@ -169,6 +170,8 @@ class JsonFileStore:
     def create(self, data: dict, owner_id: str | None = None) -> dict:
         field = {"field_id": uuid.uuid4().hex[:8], **validate_field(data)}
         if owner_id is not None:
+            if not _safe_field_id(owner_id):
+                raise ValidationError("invalid owner_id")
             field["owner_id"] = owner_id
         with self._lock:
             fields = self._read()
@@ -199,6 +202,8 @@ class JsonFileStore:
             fields = self._read()
             existing = fields.get(field_id)
             if existing is None or (owner_id is not None and existing.get("owner_id") != owner_id):
+                return None
+            if owner_id is not None and existing.get("owner_id") != owner_id:
                 return None
             updated = update_field(existing, data)
             fields[field_id] = updated
@@ -263,6 +268,8 @@ class DynamoDBStore:
     def create(self, data: dict, owner_id: str | None = None) -> dict:
         field = {"field_id": uuid.uuid4().hex[:8], **validate_field(data)}
         if owner_id is not None:
+            if not _safe_field_id(owner_id):
+                raise ValidationError("invalid owner_id")
             field["owner_id"] = owner_id
         self.table.put_item(Item=self._to_dynamo(field))
         return field

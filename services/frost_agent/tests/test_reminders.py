@@ -273,3 +273,24 @@ def test_dev_trigger_endpoint_is_guarded_and_works_when_enabled(isolated, monkey
     assert body["events"][0]["field_id"] == field["field_id"]
     assert body["events"][0]["decision"] == "alert"
     assert due > datetime.now(UTC)
+
+
+def test_due_reminder_with_custom_message_notifies_even_without_risk_change(isolated):
+    field = make_field()
+    clients.create_reminder(field["field_id"], 1, message="Inspect cover sheets at dusk")
+    due = due_time_after(1)
+
+    first = reminders.process_due_reminders(scenario="mild", now_fn=lambda: due)
+    assert len(first) == 1
+    assert first[0]["notification_id"] is not None
+
+    # Run again later with identical mild risk; custom_note ensures notification still fires
+    second = reminders.process_due_reminders(
+        scenario="mild", now_fn=lambda: due + timedelta(hours=2)
+    )
+    assert len(second) == 1
+    assert second[0]["notification_id"] is not None
+    feed = clients.list_notifications(field["field_id"])
+    assert feed["count"] == 2
+    assert feed["notifications"][0]["custom_note"] == "Inspect cover sheets at dusk"
+    assert "Inspect cover sheets at dusk" in feed["notifications"][0]["message"]

@@ -37,6 +37,7 @@ $Root = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 $StateDir = Join-Path $Root ".local\aws-local"
 $Endpoint = "http://127.0.0.1:4566"
 $Region = "us-east-1"
+$UsersTable = "frost-guardian-users-dev"
 $FieldsTable = "frost-guardian-fields-dev"
 $StateTable = "frost-guardian-state-dev"
 
@@ -265,9 +266,10 @@ $env:AWS_ENDPOINT_URL_DYNAMODB = $Endpoint
 $env:AWS_DEFAULT_REGION = $Region
 $env:AWS_ACCESS_KEY_ID = "test"
 $env:AWS_SECRET_ACCESS_KEY = "test"
+$env:FG_USERS_TABLE = $UsersTable
 $env:FG_FIELDS_TABLE = $FieldsTable
 $env:FG_STATE_TABLE = $StateTable
-$env:FG_NOTIFY_CHANNEL = "outbox"
+$env:FG_NOTIFY_CHANNEL = "in_app"
 $env:FG_LOCAL_DIR = (Join-Path $Root ".local\fg-aws")
 $env:FG_MODE = "local"
 $env:FG_LOCAL_API_PORT = "$Port"
@@ -285,10 +287,10 @@ if ($LASTEXITCODE -ne 0) {
     Fail "Could not list DynamoDB tables at $Endpoint."
 }
 $tableText = ($tableNames | Out-String)
-if (($tableText -notmatch [regex]::Escape($FieldsTable)) -or ($tableText -notmatch [regex]::Escape($StateTable))) {
+if (($tableText -notmatch [regex]::Escape($UsersTable)) -or ($tableText -notmatch [regex]::Escape($FieldsTable)) -or ($tableText -notmatch [regex]::Escape($StateTable))) {
     Fail "Expected tables were not found. Output: $tableText"
 }
-Write-Info "Tables verified: $FieldsTable, $StateTable"
+Write-Info "Tables verified: $UsersTable, $FieldsTable, $StateTable"
 
 # ---------- SAM validate/build ----------
 if (-not $SkipBuild) {
@@ -338,7 +340,7 @@ Write-Info "Local API health check passed: $apiUrl/forecast (demo:frost)."
 Write-Host ""
 Write-Info "Setup complete."
 Write-Info "DynamoDB endpoint : $Endpoint (data: .local\dynamodb-data)"
-Write-Info "Tables            : $FieldsTable, $StateTable"
+Write-Info "Tables            : $UsersTable, $FieldsTable, $StateTable"
 Write-Info "Local API         : $apiUrl (DynamoDB-backed handlers, dummy local credentials)"
 Write-Info "SAM build         : .aws-sam\build (built; local invoke needs Docker/WSL2)"
 Write-Info "Secrets           : untouched (no .env written; existing files preserved)"

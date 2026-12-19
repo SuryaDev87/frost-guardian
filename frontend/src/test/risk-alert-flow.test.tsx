@@ -76,6 +76,7 @@ describe('connected dashboard risk alerts', () => {
         : null
       let feedVisible = !alreadyPersisted
       const createRequests: Record<string, unknown>[] = []
+      const evaluationSaves: Record<string, unknown>[] = []
       const duplicateResponses: boolean[] = []
       const makeResponse = (body: unknown, status = 200) =>
         Promise.resolve({
@@ -101,6 +102,10 @@ describe('connected dashboard risk alerts', () => {
           }
           if (path === '/risk/evaluate') {
             return makeResponse({ risk, decision })
+          }
+          if (path === '/risk-evaluations' && method === 'POST') {
+            evaluationSaves.push(JSON.parse(String(init?.body)) as Record<string, unknown>)
+            return makeResponse({ field_id: field.field_id })
           }
           if (path === '/alerts' && method === 'POST') {
             const payload = JSON.parse(String(init?.body)) as Record<string, unknown>
@@ -163,6 +168,11 @@ describe('connected dashboard risk alerts', () => {
 
       await waitFor(() => {
         expect(screen.getByTestId('risk-level')).toHaveTextContent(riskLevel)
+      })
+      await waitFor(() => expect(evaluationSaves.length).toBeGreaterThan(0))
+      expect(evaluationSaves[0]).toMatchObject({
+        field_id: field.field_id,
+        evaluation: { risk: { risk_level: riskLevel } },
       })
       if (shouldAlert) {
         await waitFor(() => {

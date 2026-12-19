@@ -10,13 +10,15 @@ from __future__ import annotations
 
 import os
 
-from strands import Agent
+try:
+    from strands import Agent
+except ImportError:  # allow [dev]-only unit tests and missing-extra error handling
+    Agent = None  # type: ignore[assignment]
 
 from .prompts import SYSTEM_PROMPT
-from .tools import ALL_TOOLS
 
 SUPPORTED_PROVIDERS = ("ollama", "bedrock", "gemini")
-DEFAULT_GEMINI_MODEL_ID = "gemini-2.5-flash"
+DEFAULT_GEMINI_MODEL_ID = "gemini-3.5-flash-lite"
 
 
 def _build_gemini_model():
@@ -71,5 +73,14 @@ def build_model():
 
 
 def build_agent(**kwargs) -> Agent:
-    """Build the agent. Extra kwargs (for example callback_handler=None) go to Agent."""
-    return Agent(model=build_model(), tools=ALL_TOOLS, system_prompt=SYSTEM_PROMPT, **kwargs)
+    """Build the agent. Extra kwargs (for example callback_handler=None, tools=[]) go to Agent."""
+    if Agent is None:
+        raise ModuleNotFoundError("No module named 'strands'", name="strands")
+    tools = kwargs.pop("tools", None)
+    if tools is None:
+        from .tools import ALL_TOOLS
+
+        tools = ALL_TOOLS
+
+    system_prompt = kwargs.pop("system_prompt", SYSTEM_PROMPT)
+    return Agent(model=build_model(), tools=tools, system_prompt=system_prompt, **kwargs)
