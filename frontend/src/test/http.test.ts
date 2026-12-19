@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { apiAdapter, ApiError } from '../services/http'
+import { apiAdapter, ApiError, authApi, clearAuthSession } from '../services/http'
 
 function mockFetch(status: number, body: unknown) {
   const fn = vi.fn().mockResolvedValue({
@@ -12,6 +12,7 @@ function mockFetch(status: number, body: unknown) {
 }
 
 afterEach(() => {
+  clearAuthSession()
   vi.unstubAllGlobals()
   vi.unstubAllEnvs()
 })
@@ -352,6 +353,129 @@ describe('connected mode new endpoints', () => {
     expect(fetchMock).toHaveBeenCalledWith(
       'https://api.example.test/explain',
       expect.objectContaining({ method: 'POST' }),
+    )
+  })
+
+  it('stores token on login/signup and sends Bearer header on subsequent requests', async () => {
+    vi.stubEnv('VITE_FG_API_BASE_URL', 'https://api.example.test')
+    mockFetch(200, {
+      token: 'fg1.test.sig',
+      user: {
+        user_id: 'u_1',
+        name: 'Aarav',
+        email: 'aarav@example.com',
+        mobile: '+91 9876543210',
+      },
+    })
+    const session = await authApi.login({ identifier: '+91 9876543210', password: 'password1' })
+    expect(session.token).toBe('fg1.test.sig')
+
+    const fieldsMock = mockFetch(200, [])
+    await apiAdapter.listFields()
+    expect(fieldsMock).toHaveBeenCalledWith(
+      'https://api.example.test/fields',
+      expect.objectContaining({
+        headers: expect.objectContaining({ Authorization: 'Bearer fg1.test.sig' }),
+      }),
+    )
+
+    const signupMock = mockFetch(201, {
+      token: 'fg1.test.sig',
+      user: {
+        user_id: 'u_2',
+        name: 'Aarav',
+        email: 'aarav@example.com',
+        mobile: '+91 9876543210',
+        avatar_url: 'data:image/png;base64,AAA',
+      },
+    })
+    await authApi.signup({
+      name: 'Aarav',
+      email: 'aarav@example.com',
+      mobile: '+91 9876543210',
+      password: 'password1',
+      avatar_url: 'data:image/png;base64,AAA',
+    })
+    expect(JSON.parse(String((signupMock.mock.calls[0]?.[1] as RequestInit).body))).toMatchObject({
+      avatar_url: 'data:image/png;base64,AAA',
+    })
+  })
+
+  it('calls profile update with avatar_url, deleteAccount, reminder message, and sendTestAlert', async () => {
+    vi.stubEnv('VITE_FG_API_BASE_URL', 'https://api.example.test')
+
+    const patchMock = mockFetch(200, {
+      user: {
+        user_id: 'u_1',
+        name: 'Aarav',
+        email: 'aarav@example.com',
+        mobile: '+91 9876543210',
+        avatar_url: 'data:image/png;base64,AAA',
+      },
+    })
+    const updated = await authApi.updateProfile({ avatar_url: 'data:image/png;base64,AAA' })
+    expect(updated.avatar_url).toBe('data:image/png;base64,AAA')
+    expect(patchMock).toHaveBeenCalledWith(
+      'https://api.example.test/auth/me',
+      expect.objectContaining({ method: 'PATCH' }),
+    )
+
+    const remMock = mockFetch(201, {
+      id: 'rm_1',
+      field_id: 'abc',
+      interval_hours: 6,
+      message: 'Check north edge',
+      status: 'active',
+    })
+    const rem = await apiAdapter.createReminder('abc', 6, 'Check north edge')
+    expect(rem.message).toBe('Check north edge')
+    expect(JSON.parse(String((remMock.mock.calls[0]?.[1] as RequestInit).body))).toMatchObject({
+      field_id: 'abc',
+      interval_hours: 6,
+      message: 'Check north edge',
+    })
+
+    const alertMock = mockFetch(201, {
+      id: 'al_dev_1',
+      field_id: 'abc',
+      decision: 'alert',
+      created_at: '2026-12-18T00:00:00Z',
+    })
+    const devAlert = await apiAdapter.sendTestAlert({
+      field_id: 'abc',
+      name: 'North Plot',
+      child_name: 'Aarav',
+      parent_name: 'Papa',
+      crop: 'mustard',
+      stage: 'flowering',
+      lat: 26.2,
+      lon: 78.1,
+    })
+    expect(devAlert.id).toBe('al_dev_1')
+    expect(alertMock).toHaveBeenCalledWith(
+      'https://api.example.test/alerts/test',
+      expect.objectContaining({ method: 'POST' }),
+    )
+
+    const delMock = mockFetch(200, { deleted: true })
+    await authApi.deleteAccount()
+    expect(delMock).toHaveBeenCalledWith(
+      'https://api.example.test/auth/me',
+      expect.objectContaining({ method: 'DELETE' }),
+    )
+
+    const delAlertMock = mockFetch(200, { deleted: true, alert_id: 'al_1' })
+    await apiAdapter.deleteAlert('al_1')
+    expect(delAlertMock).toHaveBeenCalledWith(
+      'https://api.example.test/alerts/al_1',
+      expect.objectContaining({ method: 'DELETE' }),
+    )
+
+    const delNoteMock = mockFetch(200, { deleted: true, notification_id: 'nt_1' })
+    await apiAdapter.deleteNotification('nt_1')
+    expect(delNoteMock).toHaveBeenCalledWith(
+      'https://api.example.test/notifications/nt_1',
+      expect.objectContaining({ method: 'DELETE' }),
     )
   })
 })

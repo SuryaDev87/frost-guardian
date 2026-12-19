@@ -74,15 +74,22 @@ def _material_change(
         return True
 
 
-def _reminder_message(risk: dict, risk_level: str, recommendation: str | None) -> str:
+def _reminder_message(
+    risk: dict, risk_level: str, recommendation: str | None, custom_note: str | None = None
+) -> str:
     low = risk.get("min_temp_c")
     worst = risk.get("worst_hour") or "the forecast window"
     score = risk.get("score")
     low_text = f"{float(low):.1f}°C" if isinstance(low, (int, float)) else "unknown"
-    parts = [
-        f"Scheduled field check: {risk_level} frost risk (score {score}).",
-        f"Forecast low {low_text} around {worst}.",
-    ]
+    parts = []
+    if custom_note:
+        parts.append(f"Reminder note: {custom_note}.")
+    parts.extend(
+        [
+            f"Scheduled field check: {risk_level} frost risk (score {score}).",
+            f"Forecast low {low_text} around {worst}.",
+        ]
+    )
     if recommendation:
         parts.append(f"Suggested action: {recommendation}")
     parts.append("This is a scheduled recheck, not a guarantee that frost will occur.")
@@ -167,7 +174,10 @@ def process_due_reminders(
                         decision="unknown",
                         recommendation=("Weather data is missing. Do not treat the crop as safe."),
                         field_name=field.get("name") or field.get("crop"),
+                        crop=field.get("crop"),
+                        check_status="unavailable",
                         notification_id=_notification_id(field_id, str(reminder.get("due_at"))),
+                        owner_id=field.get("owner_id") or reminder.get("owner_id"),
                     )
                     event["notification_id"] = notification.get("id")
                     event["duplicate_notification"] = bool(notification.get("duplicate"))
@@ -194,6 +204,7 @@ def process_due_reminders(
                     "reminder_id": reminder_id,
                     "scenario": scenario or "live",
                 },
+                owner_id=field.get("owner_id") or reminder.get("owner_id"),
             )
 
             alert_id = None
@@ -204,6 +215,7 @@ def process_due_reminders(
                     risk,
                     decision,
                     cycle_key=risk.get("worst_hour") or None,
+                    owner_id=field.get("owner_id") or reminder.get("owner_id"),
                 )
                 alert_id = record.get("id")
                 duplicate_alert = bool(record.get("duplicate"))
@@ -217,18 +229,26 @@ def process_due_reminders(
 
             recommendations = risk.get("recommendations") or []
             recommendation = recommendations[0] if recommendations else risk.get("advice_note")
-            if _material_change(reminder, risk_level, score, "ok"):
+            custom_note = str(reminder.get("message") or "").strip() or None
+            if _material_change(reminder, risk_level, score, "ok") or custom_note:
                 notification = api.create_notification(
                     field_id=field_id,
                     notification_type="reminder",
                     title=f"Frost risk update: {risk_level}",
-                    message=_reminder_message(risk, risk_level, recommendation),
+                    message=_reminder_message(risk, risk_level, recommendation, custom_note),
                     risk_level=risk_level,
                     decision=decision,
                     recommendation=recommendation,
                     alert_id=alert_id,
                     field_name=field.get("name") or field.get("crop"),
+                    crop=field.get("crop"),
+                    custom_note=custom_note,
+                    worst_hour=risk.get("worst_hour"),
+                    min_temp_c=risk.get("min_temp_c"),
+                    score=score,
+                    check_status="ok",
                     notification_id=_notification_id(field_id, str(reminder.get("due_at"))),
+                    owner_id=field.get("owner_id") or reminder.get("owner_id"),
                 )
                 event["notification_id"] = notification.get("id")
                 event["duplicate_notification"] = bool(notification.get("duplicate"))

@@ -71,6 +71,8 @@ def test_notification_history_ack_and_unread_count():
     assert feed["unread_count"] == 2
     types = {item["type"] for item in feed["notifications"]}
     assert types == {"frost_alert", "test"}
+    frost_items = [item for item in feed["notifications"] if item["type"] == "frost_alert"]
+    assert frost_items[0]["crop"] == "mustard"
 
     acknowledged = core.acknowledge_notification(note["id"], store=state, now_fn=lambda: T0)
     assert acknowledged["acknowledgement_status"] == "acknowledged"
@@ -195,3 +197,166 @@ def test_notification_ack_route_handles_alert_and_notification():
         store=state,
     )
     assert missing["statusCode"] == 404
+
+
+def test_default_channel_is_in_app_and_escalation_adds_inbox_notification(monkeypatch):
+    from datetime import timedelta
+
+    monkeypatch.delenv("FG_NOTIFY_CHANNEL", raising=False)
+    state = LocalStateStore()
+    alert = core.create_alert(
+        {**FIELD, "owner_id": "u_owner1"},
+        RISK,
+        "alert",
+        cycle_key="night-inapp",
+        wait_seconds=60,
+        store=state,
+        now_fn=lambda: T0,
+    )
+    assert alert["channel"] == "in_app"
+    assert alert["delivery_status"] == "in_app"
+    assert alert["simulated"] is False
+
+    esc = core.escalate_alert(
+        alert["id"],
+        owner_id="u_owner1",
+        store=state,
+        now_fn=lambda: T0 + timedelta(seconds=120),
+    )
+    assert esc["escalated"] is True
+    assert esc["escalation_status"] == "sent"
+
+    feed = core.list_notification_feed("abc12345", owner_id="u_owner1", store=state)
+    types = {item["type"] for item in feed["notifications"]}
+    assert types == {"frost_alert", "escalation"}
+    other_feed = core.list_notification_feed("abc12345", owner_id="u_other", store=state)
+    assert other_feed["count"] == 0
+
+    removed = core.delete_field_state("abc12345", owner_id="u_owner1", store=state)
+    assert removed["alerts"] == 1
+    assert removed["notifications"] >= 1
+    assert core.list_notification_feed("abc12345", owner_id="u_owner1", store=state)["count"] == 0
+
+
+def test_dev_alert_endpoint_is_guarded_and_creates_in_app_alert(monkeypatch):
+    state = LocalStateStore()
+    monkeypatch.setenv("FG_ENABLE_DEV_ENDPOINTS", "false")
+    blocked = handler.lambda_handler(
+        {
+            "routeKey": "POST /alerts/test",
+            "body": json.dumps({"field_id": "abc12345", "field_name": "North Plot"}),
+        },
+        store=state,
+    )
+    assert blocked["statusCode"] == 403
+
+    monkeypatch.setenv("FG_ENABLE_DEV_ENDPOINTS", "true")
+    monkeypatch.delenv("FG_NOTIFY_CHANNEL", raising=False)
+    created = handler.lambda_handler(
+        {
+            "routeKey": "POST /alerts/test",
+            "body": json.dumps(
+                {
+                    "field_id": "abc12345",
+                    "field_name": "North Plot",
+                    "crop": "mustard",
+                    "parent_name": "Papa",
+                    "child_name": "Aarav",
+                    "language": "hi",
+                    "min_temp_c": -1.5,
+                    "note": "Check irrigation valve.",
+                }
+            ),
+        },
+        store=state,
+    )
+    assert created["statusCode"] == 201
+    alert = json.loads(created["body"])
+    assert alert["field_id"] == "abc12345"
+    assert alert["delivery_status"] == "in_app"
+
+    feed = core.list_notification_feed("abc12345", store=state)
+    assert feed["unread_count"] == 1
+    assert feed["notifications"][0]["type"] == "frost_alert"
+
+
+def test_create_reminder_stores_optional_message():
+    state = LocalStateStore()
+    rem = core.create_reminder(
+        "abc12345",
+        6,
+        message="Check east boundary thermometer",
+        owner_id="u_owner1",
+        store=state,
+    )
+    pub = core.public_reminder(rem)
+    assert pub["message"] == "Check east boundary thermometer"
+    assert pub["interval_hours"] == 6
+
+
+def test_delete_alert_and_notification_enforce_owner_isolation():
+    state = LocalStateStore()
+    alert = core.create_alert(
+        {**FIELD, "owner_id": "u_owner1"},
+        RISK,
+        "alert",
+        cycle_key="night-del",
+        store=state,
+        now_fn=lambda: T0,
+    )
+    note = core.create_notification(
+        field_id="abc12345",
+        notification_type="test",
+        title="Test note",
+        message="Hello",
+        owner_id="u_owner1",
+        store=state,
+        now_fn=lambda: T0,
+    )
+
+    # Another user cannot delete u_owner1's alert or notification
+    forbidden_alert = handler.lambda_handler(
+        {
+            "routeKey": "DELETE /alerts/{alert_id}",
+            "pathParameters": {"alert_id": alert["id"]},
+            "requestContext": {"authorizer": {"lambda": {"user_id": "u_other"}}},
+        },
+        store=state,
+    )
+    assert forbidden_alert["statusCode"] == 404
+
+    forbidden_note = handler.lambda_handler(
+        {
+            "routeKey": "DELETE /notifications/{notification_id}",
+            "pathParameters": {"notification_id": note["id"]},
+            "requestContext": {"authorizer": {"lambda": {"user_id": "u_other"}}},
+        },
+        store=state,
+    )
+    assert forbidden_note["statusCode"] == 404
+
+    # Owner deletes both successfully
+    del_alert = handler.lambda_handler(
+        {
+            "routeKey": "DELETE /alerts/{alert_id}",
+            "pathParameters": {"alert_id": alert["id"]},
+            "requestContext": {"authorizer": {"lambda": {"user_id": "u_owner1"}}},
+        },
+        store=state,
+    )
+    assert del_alert["statusCode"] == 200
+    assert json.loads(del_alert["body"])["deleted"] is True
+
+    del_note = handler.lambda_handler(
+        {
+            "routeKey": "DELETE /notifications/{notification_id}",
+            "pathParameters": {"notification_id": note["id"]},
+            "requestContext": {"authorizer": {"lambda": {"user_id": "u_owner1"}}},
+        },
+        store=state,
+    )
+    assert del_note["statusCode"] == 200
+    assert json.loads(del_note["body"])["deleted"] is True
+
+    assert core.list_alert_records("abc12345", owner_id="u_owner1", store=state) == []
+    assert core.list_notification_feed("abc12345", owner_id="u_owner1", store=state)["count"] == 0

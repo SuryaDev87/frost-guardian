@@ -3,6 +3,7 @@ import {
   CloudSun,
   FlaskConical,
   LayoutDashboard,
+  LogOut,
   Settings,
   Sprout,
   Users,
@@ -10,9 +11,11 @@ import {
 import { NavLink, Outlet, useLocation } from 'react-router-dom'
 import { useI18n } from '../i18n'
 import { useAppData } from '../state/AppDataContext'
+import { useOptionalAuth } from '../state/AuthContext'
 import type { DemoScenario } from '../services/types'
 import { BrandMark, LanguageSelector, ThemeToggleButton } from './BrandMark'
 import { SnowCap } from './SnowCap'
+import { UserAvatar } from './UserAvatar'
 import { Badge, SelectMenu } from './ui'
 
 const navItems = [
@@ -63,6 +66,7 @@ function DemoBanner() {
 export function AppShell() {
   const { t } = useI18n()
   const { isDemo, unreadCount } = useAppData()
+  const auth = useOptionalAuth()
   const location = useLocation()
 
   return (
@@ -99,7 +103,7 @@ export function AppShell() {
                 <span>{t(item.key)}</span>
                 {item.to === '/alerts' && unreadCount > 0 ? (
                   <span
-                    aria-label={`${unreadCount} unread alerts`}
+                    aria-label={t('notifications.unread', { count: String(unreadCount) })}
                     className="ml-0.5 inline-flex min-w-5 items-center justify-center rounded-full bg-[#dc2626] px-1.5 py-0.5 text-[10px] font-bold leading-none text-white"
                   >
                     {unreadCount}
@@ -127,6 +131,28 @@ export function AppShell() {
             >
               <Settings size={19} aria-hidden="true" />
             </NavLink>
+
+            {auth?.user ? (
+              <button
+                type="button"
+                onClick={auth.signOut}
+                aria-label={t('auth.logout')}
+                title={t('auth.signedInAs', { name: auth.user.name })}
+                className="flex h-10 cursor-pointer items-center gap-1.5 rounded-xl border border-cream-300 bg-surface px-2 text-xs font-semibold text-charcoal shadow-xs transition-all duration-200 hover:border-danger-300 hover:bg-danger-50 hover:text-danger-700 active:scale-95"
+              >
+                <UserAvatar
+                  name={auth.user.name}
+                  avatarUrl={auth.user.avatar_url}
+                  size={auth.user.avatar_url ? 'md' : 'sm'}
+                />
+                <span className="hidden whitespace-nowrap sm:inline">{t('auth.logout')}</span>
+                <LogOut
+                  size={15}
+                  className="shrink-0 text-[#dc2626] dark:text-red-400"
+                  aria-hidden="true"
+                />
+              </button>
+            ) : null}
 
             <span className="hidden sm:inline-flex lg:hidden xl:inline-flex">
               <Badge tone={isDemo ? 'amber' : 'green'} className="whitespace-nowrap">

@@ -44,6 +44,7 @@ def run_scheduled_check(
                 field_id,
                 evaluation,
                 context={"phase": phase, "scenario": scenario or "live"},
+                owner_id=field.get("owner_id"),
             )
             event["decision"] = decision
             if decision == "alert":
@@ -52,6 +53,7 @@ def run_scheduled_check(
                     risk,
                     decision,
                     cycle_key=risk.get("worst_hour") or None,
+                    owner_id=field.get("owner_id"),
                 )
                 event["alert_id"] = record.get("id")
                 event["delivery_status"] = record.get("delivery_status")
@@ -84,7 +86,7 @@ def process_pending_escalations(now_fn=None) -> list[dict]:
     for alert in alerts:
         if alert.get("acknowledgement_status") == "acknowledged":
             continue
-        if alert.get("delivery_status") not in ("delivered", "sent", "queued"):
+        if alert.get("delivery_status") not in ("delivered", "sent", "queued", "in_app"):
             continue
         if alert.get("escalation_status") in ("sent", "sending", "cancelled", "blocked"):
             continue

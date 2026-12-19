@@ -1,7 +1,9 @@
 import {
+  AlertTriangle,
   Bell,
-  Check,
+  Camera,
   Languages,
+  LogOut,
   Moon,
   Play,
   RotateCcw,
@@ -10,15 +12,22 @@ import {
   ShieldCheck,
   Snowflake,
   Sun,
+  Trash2,
 } from 'lucide-react'
-import { useEffect, useState, type FormEvent } from 'react'
+import { useState, type ChangeEvent, type FormEvent } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { LANGUAGE_OPTIONS, useI18n } from '../i18n'
 import { useAppData } from '../state/AppDataContext'
+import { useOptionalAuth } from '../state/AuthContext'
 import { useTheme } from '../state/ThemeContext'
+import { authApi } from '../services/http'
+import { resizeAvatarFile, UserAvatar } from '../components/UserAvatar'
 import {
   Badge,
   Button,
   Card,
+  ErrorNotice,
+  Modal,
   PageHeader,
   SelectMenu,
   Toggle,
@@ -30,14 +39,8 @@ import {
   writeProfile,
   type NotificationPrefs,
 } from '../lib/prefs'
-import {
-  REMINDER_INTERVAL_HOURS,
-  type DemoScenario,
-  type NotificationFeed,
-} from '../services/types'
+import { REMINDER_INTERVAL_HOURS, type DemoScenario } from '../services/types'
 import { dataAdapter } from '../services/adapter'
-import { formatDateTime } from '../lib/format'
-import { deliveryKey } from '../lib/labels'
 
 function settingsIntervalKey(hours: number) {
   if (hours === 1) return 'reminders.interval.1h' as const
@@ -48,20 +51,28 @@ function settingsIntervalKey(hours: number) {
   return 'reminders.interval.week' as const
 }
 
-function settingsTypeKey(type: string) {
-  if (type === 'frost_alert') return 'notifications.type.frost_alert' as const
-  if (type === 'reminder') return 'notifications.type.reminder' as const
-  if (type === 'test') return 'notifications.type.test' as const
-  return null
-}
-
 export function SettingsPage() {
   const { t, language, setLanguage } = useI18n()
-  const { isDemo, demoScenario, setDemoScenario, resetDemoFields, fields, refresh } =
-    useAppData()
+  const {
+    isDemo,
+    demoScenario,
+    setDemoScenario,
+    resetDemoFields,
+    fields,
+    refresh,
+  } = useAppData()
+  const auth = useOptionalAuth()
+  const navigate = useNavigate()
   const { theme, setTheme, snowfallEnabled, setSnowfallEnabled } = useTheme()
-  const [name, setName] = useState(() => readProfile().name)
+  const [name, setName] = useState(() => auth?.user?.name ?? readProfile().name)
+  const [avatarUrl, setAvatarUrl] = useState<string | null>(
+    () => auth?.user?.avatar_url ?? readProfile().avatarUrl ?? null,
+  )
+  const [avatarError, setAvatarError] = useState<string | null>(null)
   const [profileSaved, setProfileSaved] = useState(false)
+  const [deleteModalOpen, setDeleteModalOpen] = useState(false)
+  const [deletingAccount, setDeletingAccount] = useState(false)
+  const [deleteAccountError, setDeleteAccountError] = useState<string | null>(null)
   const [prefs, setPrefs] = useState<NotificationPrefs>(readPrefs)
   const [prefsSaved, setPrefsSaved] = useState(false)
   const [resetDone, setResetDone] = useState(false)
@@ -70,37 +81,10 @@ export function SettingsPage() {
     ? testFieldId
     : (fields[0]?.field_id ?? '')
   const [testInterval, setTestInterval] = useState('24')
-  const [notificationFeed, setNotificationFeed] = useState<NotificationFeed>({
-    available: false,
-    notifications: [],
-    count: 0,
-    unreadCount: 0,
-  })
+  const [testReminderNote, setTestReminderNote] = useState('')
   const [notificationError, setNotificationError] = useState<string | null>(null)
   const [notificationStatus, setNotificationStatus] = useState<string | null>(null)
   const [notificationAction, setNotificationAction] = useState<string | null>(null)
-  const [feedRevision, setFeedRevision] = useState(0)
-
-  useEffect(() => {
-    let cancelled = false
-    dataAdapter
-      .listNotifications()
-      .then((feed) => {
-        if (!cancelled) {
-          setNotificationFeed(feed)
-          setNotificationError(null)
-        }
-      })
-      .catch((err: unknown) => {
-        if (!cancelled) {
-          setNotificationFeed({ available: false, notifications: [], count: 0, unreadCount: 0 })
-          setNotificationError(err instanceof Error ? err.message : t('common.errorBody'))
-        }
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [feedRevision, t])
 
   async function sendTestNotification() {
     setNotificationAction('test')
@@ -110,7 +94,6 @@ export function SettingsPage() {
       const field = fields.find((item) => item.field_id === selectedTestFieldId)
       await dataAdapter.sendTestNotification(field?.field_id, field?.name)
       setNotificationStatus(t('notifications.testSent'))
-      setFeedRevision((value) => value + 1)
       refresh()
     } catch (err) {
       setNotificationError(err instanceof Error ? err.message : t('notifications.error'))
@@ -125,10 +108,26 @@ export function SettingsPage() {
     setNotificationError(null)
     setNotificationStatus(null)
     try {
-      await dataAdapter.createReminder(selectedTestFieldId, Number(testInterval))
+      await dataAdapter.createReminder(selectedTestFieldId, Number(testInterval), testReminderNote)
       setNotificationStatus(t('reminders.saved'))
     } catch (err) {
       setNotificationError(err instanceof Error ? err.message : t('reminders.error'))
+    } finally {
+      setNotificationAction(null)
+    }
+  }
+
+  async function triggerDevFrostAlert() {
+    setNotificationAction('alert')
+    setNotificationError(null)
+    setNotificationStatus(null)
+    try {
+      const field = fields.find((item) => item.field_id === selectedTestFieldId)
+      await dataAdapter.sendTestAlert(field)
+      setNotificationStatus(t('notifications.testAlertSent'))
+      refresh()
+    } catch (err) {
+      setNotificationError(err instanceof Error ? err.message : t('notifications.error'))
     } finally {
       setNotificationAction(null)
     }
@@ -143,7 +142,6 @@ export function SettingsPage() {
       setNotificationStatus(
         t('notifications.runDueResult', { count: String(result.count ?? result.events.length) }),
       )
-      setFeedRevision((value) => value + 1)
       refresh()
     } catch (err) {
       const message = err instanceof Error ? err.message : t('notifications.error')
@@ -155,25 +153,75 @@ export function SettingsPage() {
     }
   }
 
-  async function acknowledgeNotification(notificationId: string) {
-    setNotificationAction(notificationId)
-    setNotificationError(null)
+  async function handleAvatarChange(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0]
+    event.target.value = ''
+    if (!file) return
+    setAvatarError(null)
     try {
-      await dataAdapter.acknowledgeNotification(notificationId)
-      setFeedRevision((value) => value + 1)
-      refresh()
+      const resized = await resizeAvatarFile(file)
+      setAvatarUrl(resized)
+      writeProfile(name.trim(), resized)
+      if (auth?.user) {
+        const updated = await authApi.updateProfile({ avatar_url: resized })
+        auth.setAuthUser(updated)
+      }
+      setProfileSaved(true)
+      window.setTimeout(() => setProfileSaved(false), 2500)
     } catch (err) {
-      setNotificationError(err instanceof Error ? err.message : t('notifications.ackError'))
-    } finally {
-      setNotificationAction(null)
+      setAvatarError(err instanceof Error ? err.message : t('settings.avatarError'))
     }
   }
 
-  function saveProfile(event: FormEvent) {
+  async function handleAvatarRemove() {
+    setAvatarError(null)
+    setAvatarUrl(null)
+    writeProfile(name.trim(), null)
+    if (auth?.user) {
+      try {
+        const updated = await authApi.updateProfile({ avatar_url: null })
+        auth.setAuthUser(updated)
+      } catch (err) {
+        setAvatarError(err instanceof Error ? err.message : t('settings.avatarError'))
+      }
+    }
+  }
+
+  async function saveProfile(event: FormEvent) {
     event.preventDefault()
-    writeProfile(name.trim())
+    const clean = name.trim()
+    writeProfile(clean, avatarUrl)
+    if (auth?.user && clean.length >= 2) {
+      try {
+        const updated = await authApi.updateProfile({
+          name: clean,
+          preferred_language: language,
+          avatar_url: avatarUrl,
+        })
+        auth.setAuthUser(updated)
+      } catch {
+        // Keep local profile updated even if offline.
+      }
+    }
     setProfileSaved(true)
     window.setTimeout(() => setProfileSaved(false), 2500)
+  }
+
+  async function handleDeleteAccount() {
+    if (!auth) return
+    setDeletingAccount(true)
+    setDeleteAccountError(null)
+    try {
+      await auth.deleteAccount()
+      setDeleteModalOpen(false)
+      navigate('/login')
+    } catch (err) {
+      setDeleteAccountError(
+        err instanceof Error ? err.message : t('settings.deleteAccountError'),
+      )
+    } finally {
+      setDeletingAccount(false)
+    }
   }
 
   function savePrefs() {
@@ -295,7 +343,52 @@ export function SettingsPage() {
 
         <Card snowCap="short" className="p-5">
           <h2 className="text-lg font-bold">{t('settings.profileTitle')}</h2>
-          <form onSubmit={saveProfile} className="mt-3">
+          <div className="mt-3 flex flex-wrap items-center gap-4">
+            <UserAvatar
+              name={name || auth?.user?.name || 'Farmer'}
+              avatarUrl={avatarUrl}
+              size="xl"
+            />
+            <div className="min-w-0 flex-1 space-y-2">
+              {auth?.user ? (
+                <div className="text-xs text-muted">
+                  <p className="font-semibold text-charcoal">
+                    {t('auth.signedInAs', { name: auth.user.name })}
+                  </p>
+                  <p className="mt-0.5">{auth.user.email} · {auth.user.mobile}</p>
+                </div>
+              ) : null}
+              <div className="flex flex-wrap items-center gap-2">
+                <label className="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-xl border border-cream-300 bg-surface px-3 py-1.5 text-xs font-semibold text-charcoal shadow-xs transition-colors hover:border-forest-400 hover:bg-forest-50">
+                  <Camera size={14} aria-hidden="true" />
+                  <span>{t('settings.avatarUpload')}</span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    className="sr-only"
+                    onChange={handleAvatarChange}
+                  />
+                </label>
+                {avatarUrl ? (
+                  <button
+                    type="button"
+                    onClick={handleAvatarRemove}
+                    className="inline-flex min-h-9 cursor-pointer items-center gap-1 rounded-xl border border-cream-300 bg-surface px-2.5 py-1.5 text-xs font-semibold text-danger-700 transition-colors hover:border-danger-300 hover:bg-danger-50"
+                  >
+                    <Trash2 size={13} aria-hidden="true" />
+                    {t('settings.avatarRemove')}
+                  </button>
+                ) : null}
+              </div>
+              <p className="text-[11px] text-muted">{t('settings.avatarHint')}</p>
+            </div>
+          </div>
+          {avatarError ? (
+            <p role="alert" className="mt-2 text-xs font-semibold text-danger-700">
+              {avatarError}
+            </p>
+          ) : null}
+          <form onSubmit={saveProfile} className="mt-4">
             <label className="fg-label" htmlFor="profile-name">
               {t('settings.profileName')}
             </label>
@@ -314,6 +407,12 @@ export function SettingsPage() {
                 <Save size={16} aria-hidden="true" />
                 {t('common.save')}
               </Button>
+              {auth?.user ? (
+                <Button type="button" variant="ghost" onClick={auth.signOut}>
+                  <LogOut size={16} aria-hidden="true" />
+                  {t('auth.logout')}
+                </Button>
+              ) : null}
               {profileSaved ? (
                 <span role="status" className="text-sm font-semibold text-forest-700">
                   {t('common.saved')}
@@ -321,6 +420,30 @@ export function SettingsPage() {
               ) : null}
             </div>
           </form>
+          {auth?.user ? (
+            <div className="mt-5 border-t border-cream-300/80 pt-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <p className="text-sm font-bold text-danger-700">
+                    {t('settings.deleteAccountTitle')}
+                  </p>
+                  <p className="text-xs text-muted">{t('settings.deleteAccountSub')}</p>
+                </div>
+                <Button
+                  type="button"
+                  variant="danger"
+                  size="sm"
+                  onClick={() => {
+                    setDeleteAccountError(null)
+                    setDeleteModalOpen(true)
+                  }}
+                >
+                  <Trash2 size={14} aria-hidden="true" />
+                  {t('settings.deleteAccountButton')}
+                </Button>
+              </div>
+            </div>
+          ) : null}
         </Card>
 
         <Card snowCap="short-2" className="p-5">
@@ -365,17 +488,12 @@ export function SettingsPage() {
               </h2>
               <p className="mt-0.5 text-sm text-muted">{t('notifications.testSub')}</p>
             </div>
-            {notificationFeed.unreadCount > 0 ? (
-              <Badge tone="amber">
-                {t('notifications.unread', { count: String(notificationFeed.unreadCount) })}
-              </Badge>
-            ) : null}
           </div>
 
           {fields.length === 0 ? (
             <p className="mt-3 text-sm text-muted">{t('notifications.noFields')}</p>
           ) : (
-            <div className="mt-4 grid gap-3 md:grid-cols-2">
+            <div className="mt-4 grid gap-3 md:grid-cols-3">
               <div>
                 <label className="fg-label" htmlFor="notification-field">
                   {t('notifications.createReminder')}
@@ -406,6 +524,19 @@ export function SettingsPage() {
                   }))}
                 />
               </div>
+              <div>
+                <label className="fg-label" htmlFor="notification-reminder-note">
+                  {t('reminders.noteLabel')}
+                </label>
+                <input
+                  id="notification-reminder-note"
+                  className="fg-input"
+                  maxLength={300}
+                  value={testReminderNote}
+                  onChange={(event) => setTestReminderNote(event.target.value)}
+                  placeholder={t('reminders.notePlaceholder')}
+                />
+              </div>
             </div>
           )}
 
@@ -419,6 +550,16 @@ export function SettingsPage() {
               {notificationAction === 'test'
                 ? t('notifications.sendingTest')
                 : t('notifications.sendTest')}
+            </Button>
+            <Button
+              variant="secondary"
+              disabled={notificationAction !== null}
+              onClick={triggerDevFrostAlert}
+            >
+              <AlertTriangle size={15} aria-hidden="true" />
+              {notificationAction === 'alert'
+                ? t('notifications.sendingTestAlert')
+                : t('notifications.sendTestAlert')}
             </Button>
             <Button
               variant="secondary"
@@ -454,66 +595,6 @@ export function SettingsPage() {
               {notificationError}
             </p>
           ) : null}
-
-          <h3 className="mt-5 text-sm font-bold">{t('notifications.title')}</h3>
-          {notificationFeed.notifications.length === 0 ? (
-            <p className="mt-2 text-sm text-muted">{t('notifications.empty')}</p>
-          ) : (
-            <ul className="mt-2 space-y-2">
-              {notificationFeed.notifications.map((note) => {
-                const fieldName =
-                  note.field_name ??
-                  fields.find((field) => field.field_id === note.field_id)?.name ??
-                  note.field_id ??
-                  '—'
-                return (
-                  <li
-                    key={note.id}
-                    className="rounded-2xl border border-cream-300 bg-cream-50 p-3.5 text-sm"
-                  >
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <Badge tone={note.acknowledgement === 'awaiting' ? 'amber' : 'green'}>
-                          {settingsTypeKey(note.type) ? t(settingsTypeKey(note.type)!) : note.type}
-                        </Badge>
-                        <span className="font-semibold">{fieldName}</span>
-                        <span className="text-xs text-muted">
-                          {formatDateTime(note.created_at, language)}
-                        </span>
-                      </div>
-                      <Badge tone={note.acknowledgement === 'awaiting' ? 'amber' : 'green'}>
-                        {note.acknowledgement === 'awaiting'
-                          ? t('notifications.pending')
-                          : t('notifications.acknowledged')}
-                      </Badge>
-                    </div>
-                    <p className="mt-1.5 font-semibold">{note.title}</p>
-                    <p className="mt-0.5 whitespace-pre-line text-muted">{note.message}</p>
-                    <p className="mt-1 text-xs text-muted">
-                      {note.delivery === 'in_app'
-                        ? t('notifications.delivery.in_app')
-                        : note.delivery === 'simulated_outbox'
-                          ? t('notifications.delivery.simulated_outbox')
-                          : t(deliveryKey(note.delivery))}
-                    </p>
-                    {note.acknowledgement === 'awaiting' ? (
-                      <div className="mt-2">
-                        <Button
-                          variant="secondary"
-                          size="sm"
-                          disabled={notificationAction === note.id}
-                          onClick={() => acknowledgeNotification(note.id)}
-                        >
-                          <Check size={14} aria-hidden="true" />
-                          {t('notifications.ack')}
-                        </Button>
-                      </div>
-                    ) : null}
-                  </li>
-                )
-              })}
-            </ul>
-          )}
         </Card>
 
         {isDemo ? (
@@ -565,6 +646,39 @@ export function SettingsPage() {
           <p className="mt-2 text-sm text-muted">{t('settings.aboutBody')}</p>
         </Card>
       </div>
+
+      <Modal
+        open={deleteModalOpen}
+        title={t('settings.deleteAccountConfirmTitle')}
+        onClose={() => !deletingAccount && setDeleteModalOpen(false)}
+      >
+        <div className="space-y-4">
+          <p className="text-sm text-charcoal">{t('settings.deleteAccountConfirmBody')}</p>
+          {deleteAccountError ? (
+            <ErrorNotice
+              title={t('settings.deleteAccountError')}
+              message={deleteAccountError}
+              retryLabel={t('common.close')}
+              onRetry={() => setDeleteAccountError(null)}
+            />
+          ) : null}
+          <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+            <Button
+              variant="secondary"
+              disabled={deletingAccount}
+              onClick={() => setDeleteModalOpen(false)}
+            >
+              {t('common.cancel')}
+            </Button>
+            <Button variant="danger" disabled={deletingAccount} onClick={handleDeleteAccount}>
+              <Trash2 size={16} aria-hidden="true" />
+              {deletingAccount
+                ? t('settings.deletingAccount')
+                : t('settings.deleteAccountButton')}
+            </Button>
+          </div>
+        </div>
+      </Modal>
     </div>
   )
 }

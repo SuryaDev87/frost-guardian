@@ -23,6 +23,7 @@ export const dataAdapter: DataAdapter = {
   deleteField: (fieldId) => resolveAdapter().deleteField(fieldId),
   acknowledgeAlert: (alertId) => resolveAdapter().acknowledgeAlert(alertId),
   escalateAlert: (alertId) => resolveAdapter().escalateAlert(alertId),
+  deleteAlert: (alertId) => resolveAdapter().deleteAlert(alertId),
   explainRisk: (fieldId, language, question) =>
     resolveAdapter().explainRisk(fieldId, language, question),
   getForecast: (field, scenario) => resolveAdapter().getForecast(field, scenario),
@@ -30,14 +31,16 @@ export const dataAdapter: DataAdapter = {
     resolveAdapter().evaluateRisk(forecast, crop, stage, isRecheck, fieldId),
   listAlerts: (fields, scenario) => resolveAdapter().listAlerts(fields, scenario),
   listReminders: (fieldId) => resolveAdapter().listReminders(fieldId),
-  createReminder: (fieldId, intervalHours) =>
-    resolveAdapter().createReminder(fieldId, intervalHours),
+  createReminder: (fieldId, intervalHours, message) =>
+    resolveAdapter().createReminder(fieldId, intervalHours, message),
   cancelReminder: (reminderId) => resolveAdapter().cancelReminder(reminderId),
   listNotifications: (fieldId) => resolveAdapter().listNotifications(fieldId),
   sendTestNotification: (fieldId, fieldName) =>
     resolveAdapter().sendTestNotification(fieldId, fieldName),
+  sendTestAlert: (field) => resolveAdapter().sendTestAlert(field),
   acknowledgeNotification: (notificationId) =>
     resolveAdapter().acknowledgeNotification(notificationId),
+  deleteNotification: (notificationId) => resolveAdapter().deleteNotification(notificationId),
   runDueReminders: () => resolveAdapter().runDueReminders(),
 }
 

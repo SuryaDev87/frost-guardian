@@ -117,10 +117,7 @@ export function FamilyPage() {
               <dt className="text-xs font-semibold text-muted">{t('family.parent')}</dt>
               <dd className="mt-0.5 text-base font-bold">{selectedField.parent_name}</dd>
               <dd className="text-xs text-muted">
-                {t('family.whatsapp')}:{' '}
-                {selectedField.whatsapp_consent
-                  ? t('family.whatsappOn')
-                  : t('family.whatsappOff')}
+                {t('family.whatsapp')}: {t('family.whatsappOn')}
               </dd>
             </div>
             <div className="border-t border-cream-300 pt-4">
@@ -160,14 +157,7 @@ export function FamilyPage() {
               value={childPhone}
               onChange={(event) => setChildPhone(event.target.value)}
             />
-            <div className="mt-2">
-              <Checkbox
-                label={t('family.whatsappConsent')}
-                hint={t('family.whatsappNote')}
-                checked={consent}
-                onChange={setConsent}
-              />
-            </div>
+            <p className="mt-3 text-xs text-muted">{t('family.whatsappNote')}</p>
             <div className="mt-4">
               <Button type="submit" variant="secondary" disabled={savingPhone}>
                 <Save size={16} aria-hidden="true" />

@@ -38,7 +38,7 @@ def test_gemini_provider_uses_default_model(monkeypatch):
     model = agent.build_model()
     assert model is not None
     assert calls == [
-        {"client_args": {"api_key": "test-not-a-real-key"}, "model_id": "gemini-2.5-flash"}
+        {"client_args": {"api_key": "test-not-a-real-key"}, "model_id": "gemini-3.5-flash-lite"}
     ]
 
 

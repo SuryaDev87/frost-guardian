@@ -18,12 +18,12 @@ import { useAppData } from '../state/AppDataContext'
 import { FieldLocationLabel } from '../components/LocationPicker'
 import { StatusBanner } from '../components/StatusBanner'
 import { ForecastChart } from '../components/ForecastChart'
+import { AiExplanationBox } from '../components/AiExplanationBox'
 import {
   Badge,
   Button,
   buttonStyles,
   Card,
-  Checkbox,
   EmptyState,
   ErrorNotice,
   LoadingBlock,
@@ -43,7 +43,15 @@ import {
 } from '../services/types'
 import { actionKey, riskLevelFromDecision } from '../lib/risk'
 import { formatDateTime, formatTemp } from '../lib/format'
-import { cropLabel, deliveryKey, stageLabel } from '../lib/labels'
+import {
+  cropLabel,
+  deliveryKey,
+  formatNotificationContent,
+  localizedRecommendations,
+  localizeRiskReason,
+  riskLevelLabel,
+  stageLabel,
+} from '../lib/labels'
 
 function intervalLabelKey(hours: number) {
   if (hours === 1) return 'reminders.interval.1h' as const
@@ -57,6 +65,7 @@ function intervalLabelKey(hours: number) {
 function notificationTypeKey(type: string) {
   if (type === 'frost_alert') return 'notifications.type.frost_alert' as const
   if (type === 'reminder') return 'notifications.type.reminder' as const
+  if (type === 'escalation') return 'notifications.type.escalation' as const
   if (type === 'test') return 'notifications.type.test' as const
   return null
 }
@@ -84,6 +93,7 @@ export function FieldDetailPage() {
     loadingFields,
     error,
     refresh,
+    markAlertsRead,
     updateField,
     deleteField,
     demoScenario,
@@ -105,6 +115,7 @@ export function FieldDetailPage() {
   const [explainError, setExplainError] = useState<string | null>(null)
   const [reminder, setReminder] = useState<Reminder | null>(null)
   const [reminderInterval, setReminderInterval] = useState<number>(6)
+  const [reminderMessage, setReminderMessage] = useState<string>('')
   const [reminderSaving, setReminderSaving] = useState(false)
   const [reminderError, setReminderError] = useState<string | null>(null)
   const [reminderStatus, setReminderStatus] = useState<string | null>(null)
@@ -172,7 +183,12 @@ export function FieldDetailPage() {
         const active = items[0] ?? null
         setReminder(active)
         setReminderError(null)
-        if (active) setReminderInterval(active.interval_hours)
+        if (active) {
+          setReminderInterval(active.interval_hours)
+          setReminderMessage(active.message ?? '')
+        } else {
+          setReminderMessage('')
+        }
       })
       .catch((err: unknown) => {
         if (!cancelled) {
@@ -198,7 +214,7 @@ export function FieldDetailPage() {
     }
   }, [field, demoScenario, reminderRevision, t])
 
-  if (loadingFields) return <LoadingBlock label={t('common.loading')} />
+  if (loadingFields && fields.length === 0) return <LoadingBlock label={t('common.loading')} />
 
   if (error && !field) {
     return (
@@ -228,10 +244,9 @@ export function FieldDetailPage() {
 
   const currentField = field
   const level = evaluation ? riskLevelFromDecision(evaluation.decision) : 'unknown'
-  const recommendations =
-    language === 'hi' && evaluation?.risk.recommendations_hi?.length
-      ? evaluation.risk.recommendations_hi
-      : (evaluation?.risk.recommendations ?? [])
+  const recommendations = evaluation
+    ? localizedRecommendations(evaluation.risk, language, t)
+    : []
 
   function openEdit() {
     setEditError(null)
@@ -307,7 +322,7 @@ export function FieldDetailPage() {
     setReminderError(null)
     setReminderStatus(null)
     try {
-      await dataAdapter.createReminder(currentField.field_id, reminderInterval)
+      await dataAdapter.createReminder(currentField.field_id, reminderInterval, reminderMessage)
       setReminderStatus(t('reminders.saved'))
       setReminderRevision((value) => value + 1)
     } catch (err) {
@@ -339,7 +354,24 @@ export function FieldDetailPage() {
     setNotificationError(null)
     try {
       await dataAdapter.acknowledgeNotification(notificationId)
-      setReminderRevision((value) => value + 1)
+      setNotificationFeed((prev) => {
+        const nextItems = prev.notifications.map((item) =>
+          item.id === notificationId
+            ? {
+                ...item,
+                acknowledgement_status: 'acknowledged',
+                acknowledgement: 'confirmed' as const,
+                acknowledged_at: new Date().toISOString(),
+              }
+            : item,
+        )
+        return {
+          ...prev,
+          notifications: nextItems,
+          unreadCount: nextItems.filter((item) => item.acknowledgement === 'awaiting').length,
+        }
+      })
+      markAlertsRead([notificationId])
       refresh()
     } catch (err) {
       setNotificationError(err instanceof Error ? err.message : t('notifications.ackError'))
@@ -490,11 +522,7 @@ export function FieldDetailPage() {
                       <dt className="text-xs font-semibold text-muted">
                         {t('family.whatsapp')}
                       </dt>
-                      <dd className="mt-0.5 font-semibold">
-                        {field.whatsapp_consent
-                          ? t('family.whatsappOn')
-                          : t('family.whatsappOff')}
-                      </dd>
+                      <dd className="mt-0.5 font-semibold">{t('family.whatsappOn')}</dd>
                     </div>
                     <div>
                       <dt className="text-xs font-semibold text-muted">{t('forecast.freshness')}</dt>
@@ -544,7 +572,7 @@ export function FieldDetailPage() {
                   <ul className="mt-2 space-y-2">
                     {evaluation.risk.reasons.map((reason) => (
                       <li key={reason} className="text-sm text-muted">
-                        • {reason}
+                        • {localizeRiskReason(reason, evaluation.risk, t, language)}
                       </li>
                     ))}
                   </ul>
@@ -595,7 +623,7 @@ export function FieldDetailPage() {
                       {t('reminders.lastRisk')}
                     </dt>
                     <dd className="mt-0.5 font-semibold">
-                      {reminder?.last_risk_level ?? '—'}
+                      {riskLevelLabel(t, reminder?.last_risk_level)}
                     </dd>
                   </div>
                   <div>
@@ -609,7 +637,7 @@ export function FieldDetailPage() {
                     </dd>
                   </div>
                 </dl>
-                <div className="mt-4 grid gap-3 sm:grid-cols-[1fr_auto]">
+                <div className="mt-4 grid gap-3 sm:grid-cols-2">
                   <div>
                     <label className="fg-label" htmlFor="reminder-interval">
                       {t('reminders.interval')}
@@ -625,21 +653,34 @@ export function FieldDetailPage() {
                       }))}
                     />
                   </div>
-                  <div className="flex flex-wrap items-end gap-2">
-                    <Button disabled={reminderSaving} onClick={scheduleReminder}>
-                      <Clock size={15} aria-hidden="true" />
-                      {reminderSaving
-                        ? t('reminders.saving')
-                        : reminder
-                          ? t('reminders.update')
-                          : t('reminders.schedule')}
-                    </Button>
-                    {reminder ? (
-                      <Button variant="secondary" disabled={reminderSaving} onClick={cancelReminder}>
-                        {reminderSaving ? t('reminders.cancelling') : t('reminders.cancel')}
-                      </Button>
-                    ) : null}
+                  <div>
+                    <label className="fg-label" htmlFor="reminder-note">
+                      {t('reminders.noteLabel')}
+                    </label>
+                    <input
+                      id="reminder-note"
+                      className="fg-input"
+                      maxLength={300}
+                      value={reminderMessage}
+                      onChange={(event) => setReminderMessage(event.target.value)}
+                      placeholder={t('reminders.notePlaceholder')}
+                    />
                   </div>
+                </div>
+                <div className="mt-3 flex flex-wrap items-center gap-2">
+                  <Button disabled={reminderSaving} onClick={scheduleReminder}>
+                    <Clock size={15} aria-hidden="true" />
+                    {reminderSaving
+                      ? t('reminders.saving')
+                      : reminder
+                        ? t('reminders.update')
+                        : t('reminders.schedule')}
+                  </Button>
+                  {reminder ? (
+                    <Button variant="secondary" disabled={reminderSaving} onClick={cancelReminder}>
+                      {reminderSaving ? t('reminders.cancelling') : t('reminders.cancel')}
+                    </Button>
+                  ) : null}
                 </div>
                 {reminderStatus ? (
                   <p role="status" className="mt-3 text-sm font-semibold text-forest-700">
@@ -683,55 +724,60 @@ export function FieldDetailPage() {
                 {!notificationFeed.available || notificationFeed.notifications.length === 0 ? (
                   <p className="mt-3 text-sm text-muted">{t('notifications.empty')}</p>
                 ) : (
-                  <ul className="mt-3 space-y-3">
-                    {notificationFeed.notifications.map((note) => (
-                      <li key={note.id} className="rounded-2xl border border-cream-300 bg-cream-50 p-3.5">
-                        <div className="flex flex-wrap items-start justify-between gap-2">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <Badge tone={note.acknowledgement === 'awaiting' ? 'amber' : 'green'}>
-                              {notificationTypeKey(note.type)
-                                ? t(notificationTypeKey(note.type)!)
-                                : note.type}
-                            </Badge>
-                            <span className="text-xs text-muted">
-                              {formatDateTime(note.created_at, language)}
-                            </span>
-                          </div>
-                          <span className="text-xs font-semibold text-muted">
-                            {note.delivery === 'in_app'
-                              ? t('notifications.delivery.in_app')
-                              : note.delivery === 'simulated_outbox'
-                                ? t('notifications.delivery.simulated_outbox')
-                                : t(deliveryKey(note.delivery))}
-                          </span>
-                        </div>
-                        <p className="mt-2 text-sm font-semibold">{note.title}</p>
-                        <p className="mt-1 whitespace-pre-line text-sm text-muted">
-                          {note.message}
-                        </p>
-                        <div className="mt-2 flex flex-wrap items-center gap-2">
-                          {note.acknowledgement === 'awaiting' ? (
-                            <Button
-                              variant="secondary"
-                              size="sm"
-                              disabled={ackingNote === note.id}
-                              onClick={() => acknowledgeNotification(note.id)}
-                            >
-                              <Check size={14} aria-hidden="true" />
-                              {ackingNote === note.id
-                                ? t('alerts.acknowledging')
-                                : t('notifications.ack')}
-                            </Button>
-                          ) : (
-                            <span className="inline-flex items-center gap-1 text-xs font-semibold text-forest-700">
-                              <Check size={14} aria-hidden="true" />
-                              {t('notifications.acknowledged')}
-                            </span>
-                          )}
-                        </div>
-                      </li>
-                    ))}
-                  </ul>
+                  <div className="mt-3 max-h-80 overflow-y-auto pr-1">
+                    <ul className="space-y-3">
+                      {notificationFeed.notifications.map((note) => {
+                        const content = formatNotificationContent(note, t, language, field)
+                        return (
+                          <li key={note.id} className="rounded-2xl border border-cream-300 bg-cream-50 p-3.5">
+                            <div className="flex flex-wrap items-start justify-between gap-2">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <Badge tone={note.acknowledgement === 'awaiting' ? 'amber' : 'green'}>
+                                  {notificationTypeKey(note.type)
+                                    ? t(notificationTypeKey(note.type)!)
+                                    : note.type}
+                                </Badge>
+                                <span className="text-xs text-muted">
+                                  {formatDateTime(note.created_at, language)}
+                                </span>
+                              </div>
+                              <span className="text-xs font-semibold text-muted">
+                                {note.delivery === 'in_app'
+                                  ? t('notifications.delivery.in_app')
+                                  : note.delivery === 'simulated_outbox'
+                                    ? t('notifications.delivery.simulated_outbox')
+                                    : t(deliveryKey(note.delivery))}
+                              </span>
+                            </div>
+                            <p className="mt-2 text-sm font-semibold">{content.title}</p>
+                            <p className="mt-1 whitespace-pre-line text-sm text-muted">
+                              {content.message}
+                            </p>
+                            <div className="mt-2 flex flex-wrap items-center gap-2">
+                              {note.acknowledgement === 'awaiting' ? (
+                                <Button
+                                  variant="secondary"
+                                  size="sm"
+                                  disabled={ackingNote === note.id}
+                                  onClick={() => acknowledgeNotification(note.id)}
+                                >
+                                  <Check size={14} aria-hidden="true" />
+                                  {ackingNote === note.id
+                                    ? t('alerts.acknowledging')
+                                    : t('notifications.ack')}
+                                </Button>
+                              ) : (
+                                <span className="inline-flex items-center gap-1 text-xs font-semibold text-forest-700">
+                                  <Check size={14} aria-hidden="true" />
+                                  {t('notifications.acknowledged')}
+                                </span>
+                              )}
+                            </div>
+                          </li>
+                        )
+                      })}
+                    </ul>
+                  </div>
                 )}
               </Card>
 
@@ -762,15 +808,7 @@ export function FieldDetailPage() {
                     {explainError}
                   </p>
                 ) : null}
-                {explanation ? (
-                  <div className="mt-3 rounded-2xl bg-cream-100 p-4">
-                    <Badge tone={explanation.ai_generated ? 'blue' : 'amber'}>
-                      {explanation.ai_generated ? t('ai.aiLabel') : t('ai.demoLabel')}
-                    </Badge>
-                    <p className="mt-2 whitespace-pre-line text-sm">{explanation.explanation}</p>
-                    <p className="mt-2 text-xs text-muted">{explanation.source}</p>
-                  </div>
-                ) : null}
+                {explanation ? <AiExplanationBox explanation={explanation} /> : null}
               </Card>
 
               <Card className="p-5">
@@ -944,12 +982,7 @@ export function FieldDetailPage() {
                 />
               </div>
             </div>
-            <Checkbox
-              label={t('fields.formWhatsappConsent')}
-              hint={t('fields.formWhatsappConsentHelp')}
-              checked={editForm.whatsapp_consent}
-              onChange={(value) => setEditForm({ ...editForm, whatsapp_consent: value })}
-            />
+            <p className="text-xs text-muted">{t('family.whatsappNote')}</p>
             <div className="flex flex-col-reverse gap-3 border-t border-cream-300/80 pt-4 sm:flex-row sm:justify-end">
               <Button
                 variant="secondary"

@@ -41,6 +41,7 @@ CROP_STAGES = {
 }
 _SAFE_ID = re.compile(r"[A-Za-z0-9_-]{1,64}")
 _PHONE = re.compile(r"\+?[0-9][0-9\s-]{5,18}")
+SUPPORTED_LANGUAGES = ("en", "hi", "te", "ta", "kn", "ml", "bn", "mr", "gu", "or", "pa")
 
 
 class ValidationError(ValueError):
@@ -112,8 +113,8 @@ def validate_field(data: dict) -> dict:
             f"known: {list(CROP_STAGES[cleaned['crop']])}"
         )
     language = str(data.get("language") or "hi").strip().lower()
-    if language not in ("en", "hi"):
-        raise ValidationError("language must be 'en' or 'hi'")
+    if language not in SUPPORTED_LANGUAGES:
+        raise ValidationError(f"language must be one of: {', '.join(SUPPORTED_LANGUAGES)}")
     cleaned.update(lat=lat, lon=lon, language=language)
     cleaned.update(_clean_optional(data))
     return cleaned
@@ -136,7 +137,10 @@ def update_field(existing: dict, patch: dict) -> dict:
             merged[key] = False
         else:
             merged[key] = value
-    return {**validate_field(merged), "field_id": existing["field_id"]}
+    result = {**validate_field(merged), "field_id": existing["field_id"]}
+    if existing.get("owner_id"):
+        result["owner_id"] = existing["owner_id"]
+    return result
 
 
 def _safe_field_id(field_id: str) -> bool:
@@ -163,25 +167,35 @@ class JsonFileStore:
         tmp.write_text(json.dumps(fields, indent=2, ensure_ascii=False), encoding="utf-8")
         os.replace(tmp, self.path)
 
-    def create(self, data: dict) -> dict:
+    def create(self, data: dict, owner_id: str | None = None) -> dict:
         field = {"field_id": uuid.uuid4().hex[:8], **validate_field(data)}
+        if owner_id:
+            if not _safe_field_id(owner_id):
+                raise ValidationError("invalid owner_id")
+            field["owner_id"] = owner_id
         with self._lock:
             fields = self._read()
             fields[field["field_id"]] = field
             self._write(fields)
         return field
 
-    def get(self, field_id: str) -> dict | None:
+    def get(self, field_id: str, owner_id: str | None = None) -> dict | None:
         if not _safe_field_id(field_id):
             return None
         with self._lock:
-            return self._read().get(field_id)
+            field = self._read().get(field_id)
+            if field and owner_id is not None and field.get("owner_id") != owner_id:
+                return None
+            return field
 
-    def list(self) -> list[dict]:
+    def list(self, owner_id: str | None = None) -> list[dict]:
         with self._lock:
-            return list(self._read().values())
+            items = list(self._read().values())
+        if owner_id is not None:
+            items = [f for f in items if f.get("owner_id") == owner_id]
+        return items
 
-    def update(self, field_id: str, data: dict) -> dict | None:
+    def update(self, field_id: str, data: dict, owner_id: str | None = None) -> dict | None:
         if not _safe_field_id(field_id):
             return None
         with self._lock:
@@ -189,17 +203,22 @@ class JsonFileStore:
             existing = fields.get(field_id)
             if existing is None:
                 return None
+            if owner_id is not None and existing.get("owner_id") != owner_id:
+                return None
             updated = update_field(existing, data)
             fields[field_id] = updated
             self._write(fields)
             return updated
 
-    def delete(self, field_id: str) -> bool:
+    def delete(self, field_id: str, owner_id: str | None = None) -> bool:
         if not _safe_field_id(field_id):
             return False
         with self._lock:
             fields = self._read()
-            if field_id not in fields:
+            existing = fields.get(field_id)
+            if existing is None:
+                return False
+            if owner_id is not None and existing.get("owner_id") != owner_id:
                 return False
             del fields[field_id]
             self._write(fields)
@@ -248,18 +267,27 @@ class DynamoDBStore:
 
         return {k: float(v) if isinstance(v, D) else v for k, v in item.items()}
 
-    def create(self, data: dict) -> dict:
+    def create(self, data: dict, owner_id: str | None = None) -> dict:
         field = {"field_id": uuid.uuid4().hex[:8], **validate_field(data)}
+        if owner_id:
+            if not _safe_field_id(owner_id):
+                raise ValidationError("invalid owner_id")
+            field["owner_id"] = owner_id
         self.table.put_item(Item=self._to_dynamo(field))
         return field
 
-    def get(self, field_id: str) -> dict | None:
+    def get(self, field_id: str, owner_id: str | None = None) -> dict | None:
         if not _safe_field_id(field_id):
             return None
         item = self.table.get_item(Key={"field_id": field_id}).get("Item")
-        return self._from_dynamo(item) if item else None
+        if not item:
+            return None
+        field = self._from_dynamo(item)
+        if owner_id is not None and field.get("owner_id") != owner_id:
+            return None
+        return field
 
-    def list(self) -> list[dict]:
+    def list(self, owner_id: str | None = None) -> list[dict]:
         fields: list[dict] = []
         start_key = None
         while True:
@@ -271,22 +299,24 @@ class DynamoDBStore:
             start_key = page.get("LastEvaluatedKey")
             if not start_key:
                 break
+        if owner_id is not None:
+            fields = [f for f in fields if f.get("owner_id") == owner_id]
         return fields
 
-    def update(self, field_id: str, data: dict) -> dict | None:
+    def update(self, field_id: str, data: dict, owner_id: str | None = None) -> dict | None:
         if not _safe_field_id(field_id):
             return None
-        existing = self.get(field_id)
+        existing = self.get(field_id, owner_id=owner_id)
         if existing is None:
             return None
         updated = update_field(existing, data)
         self.table.put_item(Item=self._to_dynamo(updated))
         return updated
 
-    def delete(self, field_id: str) -> bool:
+    def delete(self, field_id: str, owner_id: str | None = None) -> bool:
         if not _safe_field_id(field_id):
             return False
-        existing = self.get(field_id)
+        existing = self.get(field_id, owner_id=owner_id)
         if existing is None:
             return False
         self.table.delete_item(Key={"field_id": field_id})

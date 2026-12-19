@@ -9,6 +9,7 @@ import {
 } from 'react'
 import { dataAdapter, defaultDemoScenario } from '../services/adapter'
 import { DEMO_ALERT_STATE_KEY } from '../services/demo'
+import { useOptionalAuth } from './AuthContext'
 import type {
   AlertFeed,
   DemoScenario,
@@ -79,11 +80,15 @@ function readReadAlerts(): string[] {
 
 export function AppDataProvider({ children }: { children: ReactNode }) {
   const isDemo = dataAdapter.isDemo
+  const auth = useOptionalAuth()
+  const authUserId = auth?.user?.user_id ?? null
+  const authWaiting = Boolean(!isDemo && auth && (auth.loadingAuth || !auth.user))
   const [fields, setFields] = useState<Field[]>([])
   const [selectedFieldId, setSelectedFieldId] = useState<string | null>(() => readSelected())
   const [forecast, setForecast] = useState<Forecast | null>(null)
   const [evaluation, setEvaluation] = useState<Evaluation | null>(null)
   const [alerts, setAlerts] = useState<AlertFeed>({ available: isDemo, alerts: [] })
+  const [unseenNoteIds, setUnseenNoteIds] = useState<string[]>([])
   const [loadingFields, setLoadingFields] = useState(true)
   const [loadingFieldData, setLoadingFieldData] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -126,6 +131,10 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
     try {
       window.localStorage.removeItem('fg.demo.fields.v1')
       window.localStorage.removeItem(DEMO_ALERT_STATE_KEY)
+      window.localStorage.removeItem('fg.demo.customAlerts.v1')
+      window.localStorage.removeItem('fg.demo.deletedAlerts.v1')
+      window.localStorage.removeItem('fg.demo.reminders.v1')
+      window.localStorage.removeItem('fg.demo.notifications.v1')
       window.localStorage.removeItem('fg.api.fieldLabels.v1')
       window.localStorage.removeItem(ALERTS_READ_KEY)
       window.localStorage.removeItem(SELECTED_KEY)
@@ -174,8 +183,19 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
   // Load fields and the alert feed.
   useEffect(() => {
     let cancelled = false
-    // Data loading effect: start in the loading state before the async request.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (authWaiting) {
+      // Connected mode requires sign-in before reading user-scoped fields and alerts.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setFields([])
+      setSelectedFieldId(null)
+      setForecast(null)
+      setEvaluation(null)
+      setAlerts({ available: false, alerts: [] })
+      setUnseenNoteIds([])
+      setLoadingFields(false)
+      setError(null)
+      return
+    }
     setLoadingFields(true)
     setError(null)
     dataAdapter
@@ -190,12 +210,22 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
           else setSelectedFieldId(null)
         }
         try {
-          const feed = await dataAdapter.listAlerts(nextFields, demoScenario)
-          if (!cancelled) setAlerts(feed)
+          const [feed, notesFeed] = await Promise.all([
+            dataAdapter.listAlerts(nextFields, demoScenario),
+            dataAdapter.listNotifications().catch(() => null),
+          ])
+          if (!cancelled) {
+            setAlerts(feed)
+            const awaitingNotes = (notesFeed?.notifications ?? [])
+              .filter((item) => item.acknowledgement === 'awaiting')
+              .map((item) => item.id)
+            setUnseenNoteIds(awaitingNotes)
+          }
         } catch (alertError) {
           if (!cancelled) {
             // Never show stale or guessed alerts when the alert service fails.
             setAlerts({ available: false, alerts: [] })
+            setUnseenNoteIds([])
             setError(
               alertError instanceof Error ? alertError.message : 'Could not load alerts.',
             )
@@ -213,7 +243,7 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
     return () => {
       cancelled = true
     }
-  }, [revision, demoScenario, isDemo, selectedFieldId, selectField])
+  }, [revision, demoScenario, isDemo, selectedFieldId, selectField, authWaiting, authUserId])
 
   const selectedField = useMemo(
     () => fields.find((field) => field.field_id === selectedFieldId) ?? null,
@@ -263,12 +293,21 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
 
   const unreadCount = useMemo(() => {
     void readRevision // recompute when alerts are marked read
-    if (!alerts.available) return 0
+    if (!alerts.available && unseenNoteIds.length === 0) return 0
     const read = new Set(readReadAlerts())
-    return alerts.alerts.filter(
-      (alert) => alert.acknowledgement === 'awaiting' && !read.has(alert.id),
-    ).length
-  }, [alerts, readRevision])
+    const unseenIds = new Set<string>()
+    for (const alert of alerts.alerts) {
+      if (alert.acknowledgement === 'awaiting' && !read.has(alert.id)) {
+        unseenIds.add(alert.id)
+      }
+    }
+    for (const noteId of unseenNoteIds) {
+      if (!read.has(noteId)) {
+        unseenIds.add(noteId)
+      }
+    }
+    return unseenIds.size
+  }, [alerts, unseenNoteIds, readRevision])
 
   const value = useMemo<AppDataValue>(
     () => ({

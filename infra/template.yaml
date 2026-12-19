@@ -9,12 +9,16 @@ Parameters:
     AllowedValues: [dev, prod]
   NotifyChannel:
     Type: String
-    Default: outbox
-    AllowedValues: [outbox, whatsapp, telegram]
+    Default: in_app
+    AllowedValues: [in_app, outbox]
     Description: >
-      outbox writes simulated files; whatsapp uses Meta WhatsApp Business Cloud API
-      (needs WHATSAPP_TOKEN and WHATSAPP_PHONE_NUMBER_ID plus field consent); telegram is a
-      legacy development adapter only. WhatsApp credentials are not stored in this template.
+      in_app delivers alerts and escalations directly to the authenticated user's web dashboard
+      inbox; outbox writes local JSON files for CLI/development inspection.
+  AuthSecret:
+    Type: String
+    NoEcho: true
+    Default: change-me-for-production-signing-secret
+    Description: HMAC signing secret for session tokens (set via SSM/Secrets in production).
   ReplyWaitSeconds:
     Type: Number
     Default: 2700
@@ -34,6 +38,7 @@ Globals:
         FG_LOCAL_DIR: /tmp/fg
         FG_NOTIFY_CHANNEL: !Ref NotifyChannel
         FG_REPLY_WAIT_SECONDS: !Ref ReplyWaitSeconds
+        FG_AUTH_SECRET: !Ref AuthSecret
 
 Resources:
   Api:
@@ -42,7 +47,85 @@ Resources:
       CorsConfiguration:
         AllowOrigins: [!Ref AllowedOrigin]
         AllowMethods: [GET, POST, PATCH, DELETE, OPTIONS]
-        AllowHeaders: [Content-Type]
+        AllowHeaders: [Content-Type, Authorization]
+      Auth:
+        Authorizers:
+          BearerAuthorizer:
+            FunctionArn: !GetAtt AuthAuthorizerFunction.Arn
+            AuthorizerPayloadFormatVersion: "2.0"
+            EnableSimpleResponses: true
+            Identity:
+              Headers:
+                - Authorization
+
+  UsersTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub frost-guardian-users-${Stage}
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: pk
+          AttributeType: S
+      KeySchema:
+        - AttributeName: pk
+          KeyType: HASH
+
+  AuthAuthorizerFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub frost-guardian-auth-authorizer-${Stage}
+      CodeUri: ../services/auth/
+      Handler: authorizer.lambda_handler
+
+  AuthFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub frost-guardian-auth-${Stage}
+      CodeUri: ../services/auth/
+      Handler: handler.lambda_handler
+      Environment:
+        Variables:
+          FG_USERS_TABLE: !Ref UsersTable
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref UsersTable
+      Events:
+        Signup:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Method: POST
+            Path: /auth/signup
+        Login:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Method: POST
+            Path: /auth/login
+        GetMe:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Method: GET
+            Path: /auth/me
+            Auth:
+              Authorizer: BearerAuthorizer
+        UpdateMe:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Method: PATCH
+            Path: /auth/me
+            Auth:
+              Authorizer: BearerAuthorizer
+        DeleteMe:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Method: DELETE
+            Path: /auth/me
+            Auth:
+              Authorizer: BearerAuthorizer
 
   FieldsTable:
     Type: AWS::DynamoDB::Table
@@ -119,30 +202,40 @@ Resources:
             ApiId: !Ref Api
             Method: POST
             Path: /fields
+            Auth:
+              Authorizer: BearerAuthorizer
         ListFields:
           Type: HttpApi
           Properties:
             ApiId: !Ref Api
             Method: GET
             Path: /fields
+            Auth:
+              Authorizer: BearerAuthorizer
         GetField:
           Type: HttpApi
           Properties:
             ApiId: !Ref Api
             Method: GET
             Path: /fields/{field_id}
+            Auth:
+              Authorizer: BearerAuthorizer
         UpdateField:
           Type: HttpApi
           Properties:
             ApiId: !Ref Api
             Method: PATCH
             Path: /fields/{field_id}
+            Auth:
+              Authorizer: BearerAuthorizer
         DeleteField:
           Type: HttpApi
           Properties:
             ApiId: !Ref Api
             Method: DELETE
             Path: /fields/{field_id}
+            Auth:
+              Authorizer: BearerAuthorizer
 
   NotifierFunction:
     Type: AWS::Serverless::Function
@@ -164,54 +257,168 @@ Resources:
             ApiId: !Ref Api
             Method: POST
             Path: /alerts
+            Auth:
+              Authorizer: BearerAuthorizer
+        CreateTestAlert:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Method: POST
+            Path: /alerts/test
+            Auth:
+              Authorizer: BearerAuthorizer
         ListAlerts:
           Type: HttpApi
           Properties:
             ApiId: !Ref Api
             Method: GET
             Path: /alerts
+            Auth:
+              Authorizer: BearerAuthorizer
         GetAlert:
           Type: HttpApi
           Properties:
             ApiId: !Ref Api
             Method: GET
             Path: /alerts/{alert_id}
+            Auth:
+              Authorizer: BearerAuthorizer
+        DeleteAlert:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Method: DELETE
+            Path: /alerts/{alert_id}
+            Auth:
+              Authorizer: BearerAuthorizer
         AckAlert:
           Type: HttpApi
           Properties:
             ApiId: !Ref Api
             Method: POST
             Path: /alerts/{alert_id}/ack
+            Auth:
+              Authorizer: BearerAuthorizer
         EscalateAlert:
           Type: HttpApi
           Properties:
             ApiId: !Ref Api
             Method: POST
             Path: /alerts/{alert_id}/escalate
+            Auth:
+              Authorizer: BearerAuthorizer
         SaveRiskEvaluation:
           Type: HttpApi
           Properties:
             ApiId: !Ref Api
             Method: POST
             Path: /risk-evaluations
+            Auth:
+              Authorizer: BearerAuthorizer
         GetRiskEvaluation:
           Type: HttpApi
           Properties:
             ApiId: !Ref Api
             Method: GET
             Path: /risk-evaluations/{field_id}
+            Auth:
+              Authorizer: BearerAuthorizer
         SendAlert:
           Type: HttpApi
           Properties:
             ApiId: !Ref Api
             Method: POST
             Path: /notify/alert
+            Auth:
+              Authorizer: BearerAuthorizer
         SendEscalation:
           Type: HttpApi
           Properties:
             ApiId: !Ref Api
             Method: POST
             Path: /notify/escalation
+            Auth:
+              Authorizer: BearerAuthorizer
+        ListReminders:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Method: GET
+            Path: /reminders
+            Auth:
+              Authorizer: BearerAuthorizer
+        CreateReminder:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Method: POST
+            Path: /reminders
+            Auth:
+              Authorizer: BearerAuthorizer
+        CancelReminder:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Method: DELETE
+            Path: /reminders/{reminder_id}
+            Auth:
+              Authorizer: BearerAuthorizer
+        CompleteReminder:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Method: POST
+            Path: /reminders/{reminder_id}/complete
+            Auth:
+              Authorizer: BearerAuthorizer
+        ListNotifications:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Method: GET
+            Path: /notifications
+            Auth:
+              Authorizer: BearerAuthorizer
+        CreateNotification:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Method: POST
+            Path: /notifications
+            Auth:
+              Authorizer: BearerAuthorizer
+        CreateTestNotification:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Method: POST
+            Path: /notifications/test
+            Auth:
+              Authorizer: BearerAuthorizer
+        AckNotification:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Method: POST
+            Path: /notifications/{notification_id}/ack
+            Auth:
+              Authorizer: BearerAuthorizer
+        DeleteNotification:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Method: DELETE
+            Path: /notifications/{notification_id}
+            Auth:
+              Authorizer: BearerAuthorizer
+        DeleteFieldState:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Method: DELETE
+            Path: /fields/{field_id}/state
+            Auth:
+              Authorizer: BearerAuthorizer
 
   ScheduledCheckFunction:
     Type: AWS::Serverless::Function
@@ -240,6 +447,9 @@ Outputs:
   ApiUrl:
     Description: Base URL for FG_API_BASE_URL when running the agent against the local API
     Value: !Sub https://${Api}.execute-api.${AWS::Region}.amazonaws.com
+  UsersTableName:
+    Description: DynamoDB table for registered users
+    Value: !Ref UsersTable
   FieldsTableName:
     Description: DynamoDB table for fields
     Value: !Ref FieldsTable

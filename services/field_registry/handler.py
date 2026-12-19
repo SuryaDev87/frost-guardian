@@ -68,23 +68,29 @@ def _path_id(event) -> str:
     return path.rsplit("/", 1)[-1]
 
 
+def _owner_id(event) -> str | None:
+    uid = (event.get("requestContext") or {}).get("authorizer", {}).get("lambda", {}).get("user_id")
+    return str(uid) if uid else None
+
+
 def lambda_handler(event, context=None, store=None):
     store = store or core.get_store()
     route = _route(event)
+    owner_id = _owner_id(event)
     try:
         if route == "POST /fields":
-            return _response(201, store.create(_body(event)))
+            return _response(201, store.create(_body(event), owner_id=owner_id))
         if route == "GET /fields":
-            return _response(200, store.list())
+            return _response(200, store.list(owner_id=owner_id))
         if route == "GET /fields/{field_id}":
-            field = store.get(_path_id(event))
+            field = store.get(_path_id(event), owner_id=owner_id)
             return _response(200, field) if field else _response(404, {"error": "not found"})
         if route == "PATCH /fields/{field_id}":
-            field = store.update(_path_id(event), _body(event))
+            field = store.update(_path_id(event), _body(event), owner_id=owner_id)
             return _response(200, field) if field else _response(404, {"error": "not found"})
         if route == "DELETE /fields/{field_id}":
             field_id = _path_id(event)
-            deleted = store.delete(field_id)
+            deleted = store.delete(field_id, owner_id=owner_id)
             return (
                 _response(200, {"deleted": True, "field_id": field_id})
                 if deleted

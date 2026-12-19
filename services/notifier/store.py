@@ -87,11 +87,22 @@ class LocalStateStore:
             self._write(state)
             return record
 
-    def list_alerts(self, field_id: str | None = None) -> list[dict]:
+    def delete_alert(self, alert_id: str) -> bool:
+        with self._lock:
+            state = self._read()
+            if alert_id not in state["alerts"]:
+                return False
+            del state["alerts"][alert_id]
+            self._write(state)
+            return True
+
+    def list_alerts(self, field_id: str | None = None, owner_id: str | None = None) -> list[dict]:
         with self._lock:
             alerts = list(self._read()["alerts"].values())
         if field_id is not None:
             alerts = [alert for alert in alerts if alert.get("field_id") == field_id]
+        if owner_id is not None:
+            alerts = [alert for alert in alerts if alert.get("owner_id") == owner_id]
         return sorted(alerts, key=lambda alert: alert.get("created_at", ""), reverse=True)
 
     def claim_escalation(self, alert_id: str, now_iso: str) -> tuple[dict, bool]:
@@ -152,11 +163,15 @@ class LocalStateStore:
         with self._lock:
             return self._read()["reminders"].get(reminder_id)
 
-    def list_reminders(self, field_id: str | None = None) -> list[dict]:
+    def list_reminders(
+        self, field_id: str | None = None, owner_id: str | None = None
+    ) -> list[dict]:
         with self._lock:
             reminders = list(self._read()["reminders"].values())
         if field_id is not None:
             reminders = [r for r in reminders if r.get("field_id") == field_id]
+        if owner_id is not None:
+            reminders = [r for r in reminders if r.get("owner_id") == owner_id]
         return sorted(reminders, key=lambda r: r.get("due_at", ""))
 
     def delete_reminder(self, reminder_id: str) -> bool:
@@ -192,12 +207,58 @@ class LocalStateStore:
             self._write(state)
             return record
 
-    def list_notifications(self, field_id: str | None = None) -> list[dict]:
+    def delete_notification(self, notification_id: str) -> bool:
+        with self._lock:
+            state = self._read()
+            if notification_id not in state["notifications"]:
+                return False
+            del state["notifications"][notification_id]
+            self._write(state)
+            return True
+
+    def list_notifications(
+        self, field_id: str | None = None, owner_id: str | None = None
+    ) -> list[dict]:
         with self._lock:
             items = list(self._read()["notifications"].values())
         if field_id is not None:
             items = [n for n in items if n.get("field_id") == field_id]
+        if owner_id is not None:
+            items = [n for n in items if n.get("owner_id") == owner_id]
         return sorted(items, key=lambda n: n.get("created_at", ""), reverse=True)
+
+    def delete_field_state(self, field_id: str, owner_id: str | None = None) -> dict:
+        removed = {
+            "alerts": 0,
+            "reminders": 0,
+            "notifications": 0,
+            "risk_evaluations": 0,
+            "replies": 0,
+        }
+        with self._lock:
+            state = self._read()
+            for bucket in ("alerts", "reminders", "notifications"):
+                to_del = [
+                    k
+                    for k, v in state[bucket].items()
+                    if v.get("field_id") == field_id
+                    and (owner_id is None or v.get("owner_id") == owner_id)
+                ]
+                for k in to_del:
+                    del state[bucket][k]
+                removed[bucket] = len(to_del)
+            risk = state["risk_evaluations"].get(field_id)
+            if risk and (owner_id is None or risk.get("owner_id") == owner_id):
+                del state["risk_evaluations"][field_id]
+                removed["risk_evaluations"] = 1
+            if field_id in state["replies"] and owner_id is None:
+                del state["replies"][field_id]
+                removed["replies"] = 1
+            elif field_id in state["replies"] and removed["alerts"] > 0:
+                del state["replies"][field_id]
+                removed["replies"] = 1
+            self._write(state)
+        return removed
 
 
 def _to_dynamo(value):
@@ -304,7 +365,13 @@ class DynamoDBStateStore:
         )
         return record
 
-    def list_alerts(self, field_id: str | None = None) -> list[dict]:
+    def delete_alert(self, alert_id: str) -> bool:
+        if self.get_alert(alert_id) is None:
+            return False
+        self.table.delete_item(Key=self._alert_key(alert_id))
+        return True
+
+    def list_alerts(self, field_id: str | None = None, owner_id: str | None = None) -> list[dict]:
         alerts: list[dict] = []
         start_key = None
         while True:
@@ -320,8 +387,11 @@ class DynamoDBStateStore:
                 if item.get("type") != "alert":
                     continue
                 record = _from_dynamo(item.get("data", {}))
-                if field_id is None or record.get("field_id") == field_id:
-                    alerts.append(record)
+                if field_id is not None and record.get("field_id") != field_id:
+                    continue
+                if owner_id is not None and record.get("owner_id") != owner_id:
+                    continue
+                alerts.append(record)
             start_key = page.get("LastEvaluatedKey")
             if not start_key:
                 break
@@ -418,10 +488,14 @@ class DynamoDBStateStore:
             return None
         return _from_dynamo(item.get("data", {}))
 
-    def list_reminders(self, field_id: str | None = None) -> list[dict]:
+    def list_reminders(
+        self, field_id: str | None = None, owner_id: str | None = None
+    ) -> list[dict]:
         reminders = self._scan_type("reminder")
         if field_id is not None:
             reminders = [r for r in reminders if r.get("field_id") == field_id]
+        if owner_id is not None:
+            reminders = [r for r in reminders if r.get("owner_id") == owner_id]
         return sorted(reminders, key=lambda r: r.get("due_at", ""))
 
     def delete_reminder(self, reminder_id: str) -> bool:
@@ -464,11 +538,47 @@ class DynamoDBStateStore:
         )
         return record
 
-    def list_notifications(self, field_id: str | None = None) -> list[dict]:
+    def delete_notification(self, notification_id: str) -> bool:
+        if self.get_notification(notification_id) is None:
+            return False
+        self.table.delete_item(Key=self._notification_key(notification_id))
+        return True
+
+    def list_notifications(
+        self, field_id: str | None = None, owner_id: str | None = None
+    ) -> list[dict]:
         items = self._scan_type("notification")
         if field_id is not None:
             items = [n for n in items if n.get("field_id") == field_id]
+        if owner_id is not None:
+            items = [n for n in items if n.get("owner_id") == owner_id]
         return sorted(items, key=lambda n: n.get("created_at", ""), reverse=True)
+
+    def delete_field_state(self, field_id: str, owner_id: str | None = None) -> dict:
+        removed = {
+            "alerts": 0,
+            "reminders": 0,
+            "notifications": 0,
+            "risk_evaluations": 0,
+            "replies": 0,
+        }
+        for rec in self.list_alerts(field_id, owner_id=owner_id):
+            self.table.delete_item(Key=self._alert_key(rec["id"]))
+            removed["alerts"] += 1
+        for rec in self.list_reminders(field_id, owner_id=owner_id):
+            self.table.delete_item(Key=self._reminder_key(rec["id"]))
+            removed["reminders"] += 1
+        for rec in self.list_notifications(field_id, owner_id=owner_id):
+            self.table.delete_item(Key=self._notification_key(rec["id"]))
+            removed["notifications"] += 1
+        risk = self.get_risk_evaluation(field_id)
+        if risk and (owner_id is None or risk.get("owner_id") == owner_id):
+            self.table.delete_item(Key=self._risk_key(field_id))
+            removed["risk_evaluations"] = 1
+        if owner_id is None or removed["alerts"] > 0:
+            self.delete_reply(field_id)
+            removed["replies"] = 1
+        return removed
 
     def _scan_type(self, item_type: str) -> list[dict]:
         items: list[dict] = []

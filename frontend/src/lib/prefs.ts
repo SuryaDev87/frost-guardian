@@ -26,12 +26,15 @@ export function writePrefs(prefs: NotificationPrefs) {
   writeStoredJson(PREFS_KEY, prefs)
 }
 
-export function readProfile(): { name: string } {
-  return readStoredJson<{ name?: string }>(PROFILE_KEY, { name: '' }) as { name: string }
+export function readProfile(): { name: string; avatarUrl?: string } {
+  const raw = readStoredJson<{ name?: string; avatarUrl?: string }>(PROFILE_KEY, { name: '' })
+  return { name: raw.name ?? '', avatarUrl: raw.avatarUrl || undefined }
 }
 
-export function writeProfile(name: string) {
-  writeStoredJson(PROFILE_KEY, { name })
+export function writeProfile(name: string, avatarUrl?: string | null) {
+  const existing = readProfile()
+  const nextAvatar = avatarUrl === undefined ? existing.avatarUrl : avatarUrl || undefined
+  writeStoredJson(PROFILE_KEY, { name, ...(nextAvatar ? { avatarUrl: nextAvatar } : {}) })
 }
 
 export function readContacts(): Record<string, { phone?: string }> {

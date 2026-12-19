@@ -8,6 +8,65 @@ info:
     scripts/local_api.py. Alert delivery statuses are honest: `queued` with
     simulated=true means a local outbox file, never a real delivery.
 paths:
+  /auth/signup:
+    post:
+      summary: Register a new user account (auth; DynamoDB backed)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, email, mobile, password]
+              properties:
+                name: { type: string, minLength: 2, maxLength: 80 }
+                email: { type: string, format: email }
+                mobile: { type: string }
+                password: { type: string, minLength: 6 }
+                preferred_language:
+                  type: string
+                  enum: [en, hi, te, ta, kn, ml, bn, mr, gu, or, pa]
+                avatar_url:
+                  type: string
+                  nullable: true
+                  description: Optional base64 image data URI
+      responses:
+        "201": { description: User registered with session token }
+        "400": { description: Validation error }
+        "409": { description: Email or mobile already exists }
+  /auth/login:
+    post:
+      summary: Sign in with email, mobile number, or name + password
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [identifier, password]
+              properties:
+                identifier: { type: string, description: "Email, mobile number, or name" }
+                password: { type: string }
+      responses:
+        "200": { description: Signed-in session token and user profile }
+        "401": { description: Invalid credentials }
+        "409": { description: Ambiguous display name; sign in with email or mobile }
+  /auth/me:
+    get:
+      summary: Fetch current authenticated user
+      responses:
+        "200": { description: Authenticated user profile }
+        "401": { description: Unauthorized }
+    patch:
+      summary: Update current authenticated user name, preferred language, or avatar
+      responses:
+        "200": { description: Updated profile }
+        "401": { description: Unauthorized }
+    delete:
+      summary: Permanently delete the current authenticated user account and associated data
+      responses:
+        "200": { description: Account deleted }
+        "401": { description: Unauthorized }
   /forecast:
     get:
       summary: Hourly forecast (forecast service)
@@ -182,6 +241,12 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Alert" }
         "404": { description: Not found }
+    delete:
+      summary: Delete a frost alert from history
+      parameters: [{ name: alert_id, in: path, required: true, schema: { type: string } }]
+      responses:
+        "200": { description: Alert deleted }
+        "404": { description: Not found }
   /alerts/{alert_id}/ack:
     post:
       summary: Record a parent/farmer acknowledgement (prevents escalation)
@@ -253,7 +318,10 @@ paths:
               required: [field_id]
               properties:
                 field_id: { type: string }
-                language: { type: string, enum: [en, hi], default: en }
+                language:
+                  type: string
+                  enum: [en, hi, te, ta, kn, ml, bn, mr, gu, or, pa]
+                  default: en
                 question: { type: string, maxLength: 500 }
       responses:
         "200":
@@ -414,6 +482,14 @@ paths:
         - { name: notification_id, in: path, required: true, schema: { type: string } }
       responses:
         "200": { description: Acknowledged record }
+  /notifications/{notification_id}:
+    delete:
+      summary: Delete an in-app notification (nt_) or frost alert (al_) from history
+      parameters:
+        - { name: notification_id, in: path, required: true, schema: { type: string } }
+      responses:
+        "200": { description: Deleted }
+        "404": { description: Not found }
         "404": { description: Notification not found }
   /scheduled/reminders:
     post:
@@ -450,6 +526,8 @@ components:
         last_risk_level: { type: string, nullable: true }
         last_decision: { type: string, nullable: true }
         last_score: { type: number, nullable: true }
+        message: { type: string, nullable: true, maxLength: 300 }
+        custom_note: { type: string, nullable: true }
         rescheduled: { type: boolean }
     Notification:
       type: object
@@ -457,6 +535,7 @@ components:
         id: { type: string, description: "nt_... for stored notifications, al_... for frost alerts" }
         field_id: { type: string, nullable: true }
         field_name: { type: string, nullable: true }
+        crop: { type: string, nullable: true }
         type: { type: string, enum: [frost_alert, reminder, test] }
         title: { type: string }
         message: { type: string }
@@ -501,7 +580,10 @@ components:
             - bulb_development
         lat: { type: number, minimum: -90, maximum: 90 }
         lon: { type: number, minimum: -180, maximum: 180 }
-        language: { type: string, enum: [en, hi], default: hi }
+        language:
+          type: string
+          enum: [en, hi, te, ta, kn, ml, bn, mr, gu, or, pa]
+          default: hi
         contact_phone: { type: string, example: "+91 90000 00000" }
         child_phone: { type: string, example: "+91 90000 00001" }
         whatsapp_consent:

@@ -1,6 +1,6 @@
 """AI explanation endpoint backed by the Strands agent.
 
-POST /explain  body: {"field_id": "...", "language": "en" | "hi", "question": "..." (optional)}
+POST /explain  body: {"field_id": "...", "language": "en|hi|...", "question": "..." (optional)}
 
 The deterministic risk engine stays the authority for risk and alerts. This handler only asks
 the Strands agent (Gemini/Ollama/Bedrock) to explain the saved evaluation in simple words.
@@ -16,6 +16,19 @@ import logging
 import re
 
 _SAFE_ID = re.compile(r"[A-Za-z0-9_-]{1,64}")
+LANGUAGE_NAMES = {
+    "en": "English",
+    "hi": "Hindi",
+    "te": "Telugu",
+    "ta": "Tamil",
+    "kn": "Kannada",
+    "ml": "Malayalam",
+    "bn": "Bengali",
+    "mr": "Marathi",
+    "gu": "Gujarati",
+    "or": "Odia",
+    "pa": "Punjabi",
+}
 logger = logging.getLogger(__name__)
 
 
@@ -40,20 +53,30 @@ def build_prompt(field: dict, saved_evaluation: dict | None, language: str, ques
             "critical_c": risk.get("critical_c"),
             "worst_hour": risk.get("worst_hour"),
             "reasons": risk.get("reasons"),
-            "recommendations": risk.get("recommendations"),
-            "recommendations_hi": risk.get("recommendations_hi"),
+            "recommendations": (
+                risk.get("recommendations_hi")
+                if language == "hi" and risk.get("recommendations_hi")
+                else risk.get("recommendations")
+            ),
             "forecast_source": risk.get("forecast_source"),
             "provisional_threshold": risk.get("provisional_threshold"),
         }
     else:
-        summary = {"crop": field.get("crop"), "stage": field.get("stage"), "evaluation": None}
-    language_name = "Hindi" if language == "hi" else "English"
+        summary = {
+            "field_id": field.get("field_id"),
+            "field_name": field.get("name") or field.get("crop"),
+            "crop": field.get("crop"),
+            "stage": field.get("stage"),
+            "evaluation": None,
+        }
+    language_name = LANGUAGE_NAMES.get(language, "English")
     question_line = question.strip()[:300] if question else "Explain the frost risk simply."
     return (
         "Explain this Frost Guardian evaluation for a farmer. Use ONLY the data below. "
-        "Do not invent temperatures, scores or field details. The deterministic risk engine "
-        "decides the risk level; you only explain it. Say clearly that thresholds are "
-        "provisional and guidance is not a guarantee. Keep it short and practical.\n"
+        "Do not call external tools, do not ask for a field ID, and do not invent temperatures, "
+        "scores or field details. The deterministic risk engine decides the risk level; you only "
+        "explain it. Say clearly that thresholds are provisional and guidance is not a guarantee. "
+        "Keep it short and practical.\n"
         f"Reply language: {language_name}.\n"
         f"Farmer question: {question_line}\n"
         f"Evaluation JSON: {json.dumps(summary, ensure_ascii=False)}"
@@ -64,33 +87,65 @@ def explain_field(
     field_id: str,
     language: str = "en",
     question: str = "",
+    owner_id: str | None = None,
     clients=None,
     build_agent=None,
 ) -> dict:
     if not _SAFE_ID.fullmatch(field_id or ""):
         raise ExplainError("invalid field_id")
-    if language not in ("en", "hi"):
-        raise ExplainError("language must be 'en' or 'hi'")
+    if language not in LANGUAGE_NAMES:
+        raise ExplainError(f"language must be one of: {', '.join(LANGUAGE_NAMES)}")
     if not isinstance(question, str) or len(question) > 500:
         raise ExplainError("question must be at most 500 characters")
     if clients is None:
         from . import clients as clients_module
 
         clients = clients_module
-    if build_agent is None:
-        from .agent import build_agent as agent_builder
-
-        build_agent = agent_builder
     field = clients.get_field(field_id)
-    if not field:
+    if not field or (owner_id is not None and field.get("owner_id") != owner_id):
         raise LookupError("field not found")
     try:
         saved = clients.get_risk_evaluation(field_id)
     except Exception:
         saved = None
+    if (
+        not (saved and saved.get("evaluation"))
+        and field.get("lat") is not None
+        and field.get("lon") is not None
+    ):
+        try:
+            forecast = clients.get_forecast(field["lat"], field["lon"])
+            live_evaluation = clients.evaluate_risk(
+                forecast,
+                field["crop"],
+                field["stage"],
+                False,
+                field_id=field_id,
+            )
+            clients.save_risk_evaluation(
+                field_id,
+                live_evaluation,
+                context={"phase": "explain"},
+                owner_id=field.get("owner_id"),
+            )
+            saved = {"evaluation": live_evaluation}
+        except Exception:
+            pass
     prompt = build_prompt(field, saved, language, question)
     try:
-        agent = build_agent(callback_handler=None)
+        if build_agent is None:
+            from .agent import build_agent as agent_builder
+
+            build_agent = agent_builder
+        agent = build_agent(
+            callback_handler=None,
+            tools=[],
+            system_prompt=(
+                "You are Frost Guardian's explanation assistant. Summarize the deterministic "
+                "frost evaluation JSON provided by the user clearly and practically. Never look "
+                "up fields or invent numbers."
+            ),
+        )
         result = agent(prompt)
         text = str(result).strip()
     except Exception as exc:
@@ -135,6 +190,11 @@ def _friendly_reason(exc: Exception) -> str:
         return "the AI provider quota or rate limit is reached. Try again later."
     if any(token in lower for token in ("api key", "unauthenticated", "permission denied", "401")):
         return "the AI provider rejected the credentials. Check GEMINI_API_KEY."
+    if "404" in lower or "not_found" in lower or "no longer available" in lower:
+        return (
+            "the configured AI model was not found or is no longer available. "
+            "Update FG_MODEL_ID (for Gemini, try gemini-3.5-flash-lite)."
+        )
     return f"the model call failed ({type(exc).__name__})."
 
 
@@ -149,11 +209,22 @@ def lambda_handler(event, context=None, clients=None, build_agent=None):
         payload = json.loads(event.get("body") or "{}")
         if not isinstance(payload, dict):
             raise ValueError("body must be a JSON object")
+        owner_id = (
+            (event.get("requestContext") or {})
+            .get("authorizer", {})
+            .get("lambda", {})
+            .get("user_id")
+        )
         field_id = str(payload.get("field_id") or "")
         language = str(payload.get("language") or "en").lower()
         question = payload.get("question") or ""
         result = explain_field(
-            field_id, language=language, question=question, clients=clients, build_agent=build_agent
+            field_id,
+            language=language,
+            question=question,
+            owner_id=owner_id,
+            clients=clients,
+            build_agent=build_agent,
         )
         return {
             "statusCode": 200,

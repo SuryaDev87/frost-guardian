@@ -24,6 +24,43 @@ import type {
  */
 
 const LABELS_KEY = 'fg.api.fieldLabels.v1'
+export const AUTH_TOKEN_KEY = 'fg.auth.token.v1'
+export const AUTH_USER_KEY = 'fg.auth.user.v1'
+
+export function getStoredToken(): string | null {
+  try {
+    return window.localStorage.getItem(AUTH_TOKEN_KEY)
+  } catch {
+    return null
+  }
+}
+
+export function getStoredAuthUser(): import('./types').AuthUser | null {
+  try {
+    const raw = window.localStorage.getItem(AUTH_USER_KEY)
+    return raw ? (JSON.parse(raw) as import('./types').AuthUser) : null
+  } catch {
+    return null
+  }
+}
+
+export function saveAuthSession(session: import('./types').AuthSession) {
+  try {
+    window.localStorage.setItem(AUTH_TOKEN_KEY, session.token)
+    window.localStorage.setItem(AUTH_USER_KEY, JSON.stringify(session.user))
+  } catch {
+    // Session still lives in memory if storage is restricted.
+  }
+}
+
+export function clearAuthSession() {
+  try {
+    window.localStorage.removeItem(AUTH_TOKEN_KEY)
+    window.localStorage.removeItem(AUTH_USER_KEY)
+  } catch {
+    // Ignore storage failures.
+  }
+}
 
 export class ApiError extends Error {
   status: number
@@ -46,11 +83,18 @@ function baseUrl(): string {
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const token = getStoredToken()
+  const extraHeaders = (init?.headers ?? {}) as Record<string, string>
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    ...(token && !('Authorization' in extraHeaders) ? { Authorization: `Bearer ${token}` } : {}),
+    ...extraHeaders,
+  }
   let response: Response
   try {
     response = await fetch(`${baseUrl()}${path}`, {
       ...init,
-      headers: { 'Content-Type': 'application/json', ...(init?.headers ?? {}) },
+      headers,
     })
   } catch {
     throw new ApiError('Could not reach the weather service. Check your connection and try again.')
@@ -62,6 +106,12 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     body = null
   }
   if (!response.ok) {
+    if (response.status === 401 && !path.startsWith('/auth/login') && !path.startsWith('/auth/signup')) {
+      clearAuthSession()
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('fg:auth-expired'))
+      }
+    }
     const message =
       body && typeof body === 'object' && 'error' in body
         ? String((body as { error: unknown }).error)
@@ -69,6 +119,58 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     throw new ApiError(message, response.status)
   }
   return body as T
+}
+
+export const authApi = {
+  async signup(input: import('./types').SignUpInput): Promise<import('./types').AuthSession> {
+    const session = await request<import('./types').AuthSession>('/auth/signup', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    })
+    saveAuthSession(session)
+    return session
+  },
+
+  async login(input: import('./types').LoginInput): Promise<import('./types').AuthSession> {
+    const session = await request<import('./types').AuthSession>('/auth/login', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    })
+    saveAuthSession(session)
+    return session
+  },
+
+  async me(): Promise<import('./types').AuthUser> {
+    const res = await request<{ user: import('./types').AuthUser }>('/auth/me')
+    try {
+      window.localStorage.setItem(AUTH_USER_KEY, JSON.stringify(res.user))
+    } catch {
+      // Ignore storage errors.
+    }
+    return res.user
+  },
+
+  async updateProfile(patch: {
+    name?: string
+    preferred_language?: string
+    avatar_url?: string | null
+  }): Promise<import('./types').AuthUser> {
+    const res = await request<{ user: import('./types').AuthUser }>('/auth/me', {
+      method: 'PATCH',
+      body: JSON.stringify(patch),
+    })
+    try {
+      window.localStorage.setItem(AUTH_USER_KEY, JSON.stringify(res.user))
+    } catch {
+      // Ignore storage errors.
+    }
+    return res.user
+  },
+
+  async deleteAccount(): Promise<void> {
+    await request('/auth/me', { method: 'DELETE' })
+    clearAuthSession()
+  },
 }
 
 type LocalLabels = Record<
@@ -156,8 +258,16 @@ interface BackendNotification {
   id: string
   field_id?: string | null
   field_name?: string | null
+  crop?: string | null
+  custom_note?: string | null
   type: string
   title?: string
+  parent_name?: string | null
+  child_name?: string | null
+  worst_hour?: string | null
+  min_temp_c?: number | null
+  score?: number | null
+  check_status?: string | null
   message?: string
   risk_level?: string | null
   decision?: string | null
@@ -187,12 +297,20 @@ function mapNotification(raw: BackendNotification): NotificationRecord {
     id: raw.id,
     field_id: raw.field_id,
     field_name: raw.field_name,
+    crop: raw.crop,
+    custom_note: raw.custom_note,
+    parent_name: raw.parent_name,
+    child_name: raw.child_name,
     type: raw.type,
     title: raw.title ?? raw.type,
     message: raw.message ?? '',
     risk_level: raw.risk_level,
     decision: raw.decision,
     recommendation: raw.recommendation,
+    worst_hour: raw.worst_hour,
+    min_temp_c: raw.min_temp_c,
+    score: raw.score,
+    check_status: raw.check_status,
     alert_id: raw.alert_id,
     created_at: raw.created_at,
     acknowledgement_status: raw.acknowledgement_status,
@@ -231,13 +349,15 @@ function mapEscalation(raw: BackendAlert): EscalationState {
 
 function mapAlert(raw: BackendAlert): AlertRecord {
   const channel =
-    raw.channel === 'outbox'
-      ? 'Local outbox (simulated)'
-      : raw.channel === 'whatsapp'
-        ? 'WhatsApp'
-        : raw.channel === 'telegram'
-          ? 'Telegram (legacy)'
-          : (raw.channel ?? 'Not sent yet')
+    raw.channel === 'in_app'
+      ? 'In-app dashboard'
+      : raw.channel === 'outbox'
+        ? 'Local outbox (simulated)'
+        : raw.channel === 'whatsapp'
+          ? 'WhatsApp'
+          : raw.channel === 'telegram'
+            ? 'Telegram (legacy)'
+            : (raw.channel ?? 'In-app dashboard')
   return {
     id: raw.id,
     field_id: raw.field_id,
@@ -412,16 +532,25 @@ export const apiAdapter: DataAdapter = {
     return { available: true, alerts: body.alerts.map(mapAlert) }
   },
 
+  async deleteAlert(alertId: string) {
+    await request(`/alerts/${encodeURIComponent(alertId)}`, { method: 'DELETE' })
+  },
+
   async listReminders(fieldId?: string) {
     const query = fieldId ? `?field_id=${encodeURIComponent(fieldId)}` : ''
     const body = await request<{ reminders?: Reminder[] }>(`/reminders${query}`)
     return Array.isArray(body.reminders) ? body.reminders : []
   },
 
-  async createReminder(fieldId: string, intervalHours: number) {
+  async createReminder(fieldId: string, intervalHours: number, message = '') {
+    const trimmed = message.trim()
     return request<Reminder>('/reminders', {
       method: 'POST',
-      body: JSON.stringify({ field_id: fieldId, interval_hours: intervalHours }),
+      body: JSON.stringify({
+        field_id: fieldId,
+        interval_hours: intervalHours,
+        ...(trimmed ? { message: trimmed } : {}),
+      }),
     })
   },
 
@@ -458,10 +587,38 @@ export const apiAdapter: DataAdapter = {
     return mapNotification(raw)
   },
 
+  async sendTestAlert(field) {
+    const raw = await request<BackendAlert>('/alerts/test', {
+      method: 'POST',
+      body: JSON.stringify(
+        field
+          ? {
+              field: {
+                field_id: field.field_id,
+                name: field.name,
+                crop: field.crop,
+                stage: field.stage,
+                parent_name: field.parent_name,
+                child_name: field.child_name,
+                language: field.language || 'en',
+              },
+            }
+          : {},
+      ),
+    })
+    return mapAlert(raw)
+  },
+
   async acknowledgeNotification(notificationId: string) {
     await request(`/notifications/${encodeURIComponent(notificationId)}/ack`, {
       method: 'POST',
       body: JSON.stringify({ source: 'api' }),
+    })
+  },
+
+  async deleteNotification(notificationId: string) {
+    await request(`/notifications/${encodeURIComponent(notificationId)}`, {
+      method: 'DELETE',
     })
   },
 
