@@ -9,7 +9,8 @@ Built for the **WeMakeDevs × AWS Winter Hacks** hackathon.
 
 Created by **Surya Dev Tiwari** and **Ayushmani Singh Gour**.
 
-[Architecture](docs/architecture.md) · [Local AWS tools](docs/aws-implementation.md) ·
+[Screenshots](docs/screenshots.md) · [Architecture](docs/architecture.md) ·
+[Local AWS tools](docs/aws-implementation.md) ·
 [Impact](docs/impact.md) · [Technology](docs/technology-and-credits.md)
 
 ---
@@ -87,15 +88,10 @@ The **risk engine decides**. The **Strands agent explains**. The **notifier reco
 
 ## Screens
 
-The frontend includes a landing page, overview, field list, field detail, weather view, alert
-history, family contact page, authentication and settings.
+![Frost Guardian dashboard showing the field risk, forecast, reasons and recommended action](docs/screenshots/overview.png)
 
-<!-- Add judged screenshots only after recording the final UI. -->
-
-- **Landing:** plain-language problem, current status and primary action.
-- **Field detail:** weather, crop threshold, risk, reasons, recommendations and AI explanation.
-- **Alerts:** in-app history, delivery state and acknowledgement.
-- **Family:** parent, child and consent details for the registered field.
+Browse the [full screenshot gallery](docs/screenshots.md) for field setup, forecasts, alerts,
+family follow-up, AI explanations, language options, themes and mobile layout.
 
 ## Local AWS open-source implementation
 
