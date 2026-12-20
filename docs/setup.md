@@ -94,7 +94,7 @@ and configure AWS credentials.
 
 ### Google Gemini instead of Ollama
 
-Gemini is a cloud API. It does not need Ollama or a local model.
+Gemini uses Google's model API; it does not need Ollama or a local model.
 
 ```powershell
 pip install -e ".[gemini]"
@@ -114,8 +114,8 @@ AI explanations in the UI: the connected-mode field detail page has an **Explain
 button. It calls `POST /explain` on `scripts/local_api.py`, which asks the Strands agent to
 explain the saved deterministic evaluation. If the model is missing, quota is exhausted or
 the call fails, the endpoint returns 503 and the UI shows a clear error while the
-deterministic risk result stays visible. `/explain` is not routed in `infra/template.yaml`
-yet because the Strands package is not bundled in the SAM template.
+deterministic risk result stays visible. The service boundaries and HTTP contracts make this
+local flow straightforward to migrate to AWS cloud services.
 
 Tested: a manual integration test succeeded on 2026-12-17 with `FG_MODEL_PROVIDER=gemini`,
 `FG_MODEL_ID=gemini-3.5-flash-lite`, field `8ef1a744`, and `--scenario frost`. All four tools

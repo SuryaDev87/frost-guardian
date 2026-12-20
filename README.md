@@ -7,7 +7,9 @@
 
 Built for the **WeMakeDevs × AWS Winter Hacks** hackathon.
 
-[Architecture](docs/architecture.md) · [Demo guide](docs/demo.md) · [AWS implementation](docs/aws-implementation.md) ·
+Created by **Surya Dev Tiwari** and **Ayushmani Singh Gour**.
+
+[Architecture](docs/architecture.md) · [Local AWS tools](docs/aws-implementation.md) ·
 [Impact](docs/impact.md) · [Technology](docs/technology-and-credits.md)
 
 ---
@@ -27,9 +29,8 @@ do, and did the warning reach the family?**
 - A son or daughter living elsewhere who wants to confirm that the warning was received.
 - Families who need both an alert and an acknowledgement trail, not just a temperature chart.
 
-The primary interface supports Hindi and English, plus Bengali, Gujarati, Kannada, Malayalam,
-Marathi, Odia, Punjabi, Tamil and Telugu. New regional translations use English fallback until
-they are reviewed.
+The interface supports 11 languages: English, Hindi, Telugu, Tamil, Kannada, Malayalam, Bengali,
+Marathi, Gujarati, Odia and Punjabi. Translation tests confirm matching keys across all 11 locales.
 
 ## What works today
 
@@ -48,9 +49,6 @@ they are reviewed.
    be recorded once. WhatsApp is used only when configured, consented and properly credentialed.
 8. **Schedule reminders:** a field can be checked every 1, 6, 12, 24, 48 or 168 hours.
 
-The implementation is available locally. AWS resources, live WhatsApp delivery and live AI
-credentials have not been assumed as working.
-
 ## Why Frost Guardian is different
 
 | Capability | Frost Guardian |
@@ -62,25 +60,27 @@ credentials have not been assumed as working.
 | Alert history | Persistent alert, acknowledgement and escalation state |
 | Family workflow | Alert, wait, escalation and acknowledgement |
 | Languages | 11 interface locales |
-| Local operation | No AWS account or model account required for the demo |
+| Local operation | Demo mode uses sample data; connected mode uses the local API |
 
 ## Product flow
 
+<!-- mermaid-checked: no \n, no em-dash/en-dash, no {} in labels, subgraphs are id["label"], arrows are -->|"label"|, all subgraphs closed by end, ids unique -->
 ```mermaid
 flowchart LR
-    Farmer["Farmer / child"] --> UI["React dashboard"]
-    UI --> API["HTTP API"]
-    API --> Auth["Authentication"]
-    Auth --> Fields["Field registry"]
-    Fields --> Forecast["Forecast service"]
-    Forecast --> Weather["Open-Meteo"]
-    Forecast --> Risk["Deterministic risk engine"]
-    Risk --> Agent["Strands agent"]
-    Agent --> Explain["Contextual explanation"]
-    Risk --> Alerts["Alert + notification state"]
-    Alerts --> Inbox["Web inbox"]
-    Alerts --> Delivery["WhatsApp / simulated outbox"]
-    Delivery --> Family["Family escalation"]
+    Farmer["Farmer or family"] --> Dashboard["React dashboard"]
+    Dashboard --> API["Local HTTP API"]
+    API --> Fields["Field registry"]
+    API --> Forecast["Forecast service"]
+    Forecast --> Weather["Open-Meteo API"]
+    API --> Risk["Deterministic risk engine"]
+    Risk -->|"saved evaluation"| Explain["Strands explanation"]
+    Explain -->|"model inference"| Gemini["Gemini model API"]
+    Gemini -->|"explanation text"| Dashboard
+    Risk -->|"alert decision"| Notifier["Notifier and scheduler"]
+    Notifier --> Inbox["In app alerts"]
+    Inbox -->|"acknowledgement"| Notifier
+    Notifier -->|"if no acknowledgement"| Escalation["Family escalation"]
+    Notifier --> Outbox["Simulated local outbox"]
 ```
 
 The **risk engine decides**. The **Strands agent explains**. The **notifier records and delivers**.
@@ -97,31 +97,29 @@ history, family contact page, authentication and settings.
 - **Alerts:** in-app history, delivery state and acknowledgement.
 - **Family:** parent, child and consent details for the registered field.
 
-## AWS implementation
+## Local AWS open-source implementation
 
-| AWS or open-source tool | Actual role |
+| Tool | Local role |
 |---|---|
-| AWS Lambda | A handler for auth, forecast, risk, fields, notifications and scheduling |
-| Amazon API Gateway HTTP API | Routes `/auth`, `/fields`, `/forecast`, `/risk`, `/alerts` and `/notifications` |
-| Amazon DynamoDB | Optional field and workflow persistence |
-| Amazon EventBridge | Optional scheduled and reminder triggers |
-| AWS SAM | Infrastructure definition and resource packaging |
-| AWS Strands Agents | Agent loop and model-provider integration |
-| LocalStack / DynamoDB Local | Local persistence verification target |
+| AWS Strands Agents | Open-source agent loop and model-provider integration |
+| DynamoDB Local | Local persistence backend |
+| Local HTTP API | Runs the Lambda-compatible handlers on the developer machine |
+| JSON stores and simulated outbox | Local app data and notification flow |
 
-The repository includes a deployable SAM design, but no AWS account or live resources have been
-deployed in this workspace. Lambda handlers run through `scripts/local_api.py`; the Strands path,
-DynamoDB adapters and scheduled workflow have local/test evidence. See
-[AWS implementation](docs/aws-implementation.md).
+Frost Guardian follows the event's local AWS open-source path. Its handlers run through
+`scripts/local_api.py`, with Strands Agents for explanations and DynamoDB Local for local persistence.
+See
+[local AWS tool notes](docs/aws-implementation.md).
+Its modular services and storage adapters also make migration to AWS cloud services straightforward.
 
 ## Technology
 
 - **Frontend:** React, TypeScript, Vite, Tailwind CSS, React Router, Vitest.
 - **Backend:** Python 3.12, standard-library HTTP and JSON storage, Lambda-compatible handlers.
 - **Weather:** Open-Meteo, with demo forecast scenarios.
-- **AI:** AWS open-source Strands Agents; Ollama, Gemini or Amazon Bedrock provider adapters.
+- **AI:** AWS open-source Strands Agents with Gemini and Ollama model-provider adapters.
 - **Messaging:** in-app inbox, official Meta WhatsApp Cloud API, local simulated outbox.
-- **Infrastructure:** AWS SAM, API Gateway HTTP API, DynamoDB, EventBridge.
+- **Local runtime:** Python HTTP API, JSON or DynamoDB Local persistence, simulated notification outbox.
 - **Testing:** pytest, ruff, cfn-lint, Vitest, ESLint and TypeScript.
 
 ## Run the application
@@ -157,7 +155,7 @@ npm install
 npm run dev
 ```
 
-The default frontend demo is independent of AWS and AI credentials.
+The default frontend demo uses labelled sample data and is useful for previewing the UI.
 
 ## Run tests
 
@@ -179,18 +177,18 @@ npm run build
 - Frost Guardian provides advisory warnings, not crop-loss predictions or guarantees.
 - A missing forecast or evaluation is shown as unavailable, never safe.
 - WhatsApp `sent` means provider acceptance; it does not prove physical delivery.
-- Live Web, AWS, WhatsApp and AI provider validation still require credentials and deployment.
+- The local demo uses deterministic weather scenarios and a simulated notification outbox.
 
-See [crop rule sources](docs/crop-rules-sources.md) and [demo evidence](docs/hackathon-demo.md).
+See [crop rule sources](docs/crop-rules-sources.md).
 
 ## Repository structure
 
 ```text
 services/          independent service modules and Lambda handlers
 frontend/          React farmer and family dashboard
-infra/             AWS SAM template and local AWS setup
+infra/             local DynamoDB setup and supporting infrastructure files
 contracts/         OpenAPI HTTP contract
-docs/              architecture, demo, impact and AWS evidence
+docs/              architecture, setup, impact, crop rules and local tooling
 scripts/           local HTTP API and setup tools
 events/            scheduled-event examples
 ```

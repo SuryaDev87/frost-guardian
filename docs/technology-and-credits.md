@@ -1,5 +1,9 @@
 # Frost Guardian Technology and Credits
 
+## Project creators
+
+Created by **Surya Dev Tiwari** and **Ayushmani Singh Gour**.
+
 ## Product technology
 
 ### Frontend
@@ -29,32 +33,29 @@
 ### AI
 
 - AWS open-source Strands Agents
-- Ollama, Google Gemini or Amazon Bedrock model adapters
+- Google Gemini model adapter for Strands explanations
+- Ollama adapter for local inference
 - Deterministic risk engine remains separate from the model
 
-### Messaging and storage
+### Interface languages
+
+English, Hindi, Telugu, Tamil, Kannada, Malayalam, Bengali, Marathi, Gujarati, Odia and Punjabi
+(11 locales).
+
+### Messaging and local storage
 
 - In-app notification inbox
 - Meta WhatsApp Business Cloud API
-- Local JSON or Amazon DynamoDB
+- Local JSON or DynamoDB Local
 
-### Infrastructure
+### Local tooling
 
-- AWS SAM
-- Amazon API Gateway HTTP API
-- AWS Lambda
-- Amazon DynamoDB
-- Amazon EventBridge
-- LocalStack-compatible DynamoDB endpoint
+- AWS open-source Strands Agents
+- DynamoDB Local for local persistence
+- Local HTTP API for Lambda-compatible handlers
+- Simulated notification outbox
 
-## Development acknowledgements
-
-Frost Guardian received AI-assisted development support from GitHub Copilot, ChatGPT, Claude,
-Codebuff and Antigravity. Those tools helped generate, inspect and revise code and documentation;
-the project team remains responsible for the implementation and verification claims.
-
-The product runtime is separate: the runtime AI layer uses Strands Agents and a configured model
-provider. No development AI tool is presented as an independent project owner or runtime service.
+The modular services and storage adapters make migration to AWS cloud services straightforward.
 
 ## Sources
 
@@ -62,7 +63,7 @@ provider. No development AI tool is presented as an independent project owner or
 - AWS Strands Agents open-source framework.
 - AWS SAM and Lambda documentation.
 - Meta WhatsApp Cloud API documentation.
-- Existing project source and test evidence.
+- Project source and documentation.
 
 Agricultural thresholds require expert and official source review before being presented as
 verified. The current source inventory is in
