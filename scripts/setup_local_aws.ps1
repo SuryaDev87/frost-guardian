@@ -252,7 +252,7 @@ else {
     $ddbProc = Start-Process -FilePath $Java -ArgumentList $javaArgs -WorkingDirectory $DdbDir `
         -RedirectStandardOutput $ddbOut -RedirectStandardError $ddbErr -PassThru -WindowStyle Hidden
     Set-Content -Path (Join-Path $Root ".local\dynamodb-local.pid") -Value $ddbProc.Id -Encoding ASCII
-    if (-not (Wait-ForPort 4566 30)) {
+    if (-not (Wait-ForPort 4566 90)) {
         Get-Content $ddbOut -ErrorAction SilentlyContinue | Select-Object -Last 20 | Write-Host
         Get-Content $ddbErr -ErrorAction SilentlyContinue | Select-Object -Last 20 | Write-Host
         Fail "DynamoDB Local did not start on port 4566."

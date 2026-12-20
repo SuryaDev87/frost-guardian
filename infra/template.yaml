@@ -17,8 +17,8 @@ Parameters:
   AuthSecret:
     Type: String
     NoEcho: true
-    Default: change-me-for-production-signing-secret
-    Description: HMAC signing secret for session tokens (set via SSM/Secrets in production).
+    MinLength: 32
+    Description: HMAC signing secret for session tokens; provide a random value via SSM/Secrets.
   ReplyWaitSeconds:
     Type: Number
     Default: 2700

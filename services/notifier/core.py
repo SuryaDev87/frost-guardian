@@ -7,8 +7,6 @@ Channels (FG_NOTIFY_CHANNEL):
                WHATSAPP_PHONE_NUMBER_ID, the field's WhatsApp consent and a phone number with
                country code. Optional WHATSAPP_TEMPLATE_NAME / WHATSAPP_TEMPLATE_LANG for an
                approved template message. Returns `sent` (provider accepted), not `delivered`.
-  * telegram - legacy development adapter (needs TELEGRAM_BOT_TOKEN). Not the intended
-               production channel.
 
 Alert workflow state (alerts, delivery, acknowledgements, escalations, risk evaluations and
 replies) is stored through store.py: local JSON by default, or DynamoDB when FG_STATE_TABLE
@@ -41,6 +39,7 @@ CROP_NAMES_HI = {
 }
 _SAFE_ID = re.compile(r"[A-Za-z0-9_-]{1,64}")
 DEFAULT_REPLY_WAIT_SECONDS = 2700
+ALERT_REPEAT_SECONDS = 6 * 60 * 60
 REMINDER_INTERVALS = (1, 6, 12, 24, 48, 168)
 NOTIFICATION_TYPES = ("reminder", "test", "escalation")
 DELIVERY_OK_STATUSES = ("delivered", "sent", "queued", "in_app")
@@ -165,27 +164,6 @@ def _write_outbox(to: str, text: str, kind: str) -> dict:
     return {**record, "file": str(path)}
 
 
-def _send_telegram(chat_id: str, text: str, kind: str) -> dict:
-    token = os.getenv("TELEGRAM_BOT_TOKEN")
-    if not token:
-        raise NotifierError("TELEGRAM_BOT_TOKEN is not set")
-    data = urllib.parse.urlencode({"chat_id": chat_id, "text": text}).encode()
-    request = urllib.request.Request(f"https://api.telegram.org/bot{token}/sendMessage", data=data)
-    try:
-        with urllib.request.urlopen(request, timeout=10) as response:
-            body = json.loads(response.read())
-    except (urllib.error.URLError, TimeoutError, json.JSONDecodeError) as exc:
-        # Never include the request URL here: it contains the bot token.
-        raise NotifierError(f"telegram delivery failed ({type(exc).__name__})") from exc
-    return {
-        "channel": "telegram",
-        "kind": kind,
-        "to": chat_id,
-        "ok": body.get("ok", False),
-        "simulated": False,
-    }
-
-
 def _whatsapp_phone(value: str) -> str:
     """Normalise a phone number to digits with country code. Never guess a country code."""
     digits = re.sub(r"[\s-]", "", str(value or "").strip())
@@ -291,8 +269,6 @@ def deliver(to: str, text: str, kind: str, field: dict | None = None) -> dict:
                 "whatsapp consent is not recorded for this field. Set whatsapp_consent=true first."
             )
         return _send_whatsapp(to, text, kind)
-    if channel == "telegram":
-        return _send_telegram(to, text, kind)
     if channel == "outbox":
         return _write_outbox(to, text, kind)
     raise NotifierError(f"unknown FG_NOTIFY_CHANNEL '{channel}'")
@@ -302,17 +278,9 @@ def _recipient(field: dict, role: str) -> str:
     channel = os.getenv("FG_NOTIFY_CHANNEL", "in_app")
     if role == "parent":
         phone = field.get("contact_phone")
-        return (
-            phone
-            if channel == "whatsapp" and phone
-            else (field.get("parent_chat_id") or field["parent_name"])
-        )
+        return phone if channel == "whatsapp" and phone else field["parent_name"]
     phone = field.get("child_phone")
-    return (
-        phone
-        if channel == "whatsapp" and phone
-        else (field.get("child_chat_id") or field["child_name"])
-    )
+    return phone if channel == "whatsapp" and phone else field["child_name"]
 
 
 def send_frost_alert(field: dict, risk: dict, note: str = "") -> dict:
@@ -373,8 +341,6 @@ def _field_snapshot(field: dict) -> dict:
         "crop",
         "stage",
         "language",
-        "parent_chat_id",
-        "child_chat_id",
         "contact_phone",
         "child_phone",
         "whatsapp_consent",
@@ -404,10 +370,6 @@ def _result_state(result: dict | None, kind: str) -> tuple[str, bool, str | None
             # Provider accepted the message; delivery receipt needs a webhook (not built).
             return "sent", False, "whatsapp", None
         return "failed", False, "whatsapp", "whatsapp reported failure"
-    if channel == "telegram":
-        if result.get("ok") is True:
-            return "delivered", False, "telegram", None
-        return "failed", False, "telegram", "telegram reported failure"
     if channel == "outbox":
         if result.get("kind") == kind and result.get("file"):
             return "queued", True, "outbox", None
@@ -429,8 +391,9 @@ def create_alert(
 ) -> dict:
     """Create one alert for an `alert` decision, then try delivery once.
 
-    Duplicate calls for the same field and cycle return the existing record without sending
-    again. Safety rule: only decision == 'alert' can create or deliver an alert.
+    Repeated calls for the same owner and field are suppressed for six hours. A new
+    six-hour window gets a new ID, even when the forecast cycle key is unchanged.
+    Safety rule: only decision == 'alert' can create or deliver an alert.
     """
     if decision != "alert":
         raise AlertRefused(f"alert refused: decision is '{decision}', not 'alert'")
@@ -442,8 +405,25 @@ def create_alert(
     store = store or get_state_store()
     now = _now(now_fn)
     now_iso = now.isoformat()
-    cycle = cycle_key or str(risk.get("worst_hour") or now.date().isoformat())
-    alert_id = "al_" + hashlib.sha256(f"{field_id}|{cycle}".encode()).hexdigest()[:16]
+    resolved_owner = owner_id if owner_id is not None else field.get("owner_id")
+    recent_alert = next(
+        (
+            alert
+            for alert in store.list_alerts(field_id, owner_id=resolved_owner)
+            if (created_at := _parse_iso(alert.get("created_at")))
+            and now - created_at < timedelta(seconds=ALERT_REPEAT_SECONDS)
+        ),
+        None,
+    )
+    if recent_alert:
+        return {**recent_alert, "duplicate": True}
+    repeat_window = int(now.timestamp() // ALERT_REPEAT_SECONDS)
+    alert_id = (
+        "al_"
+        + hashlib.sha256(f"{resolved_owner or ''}|{field_id}|{repeat_window}".encode()).hexdigest()[
+            :16
+        ]
+    )
     wait = reply_wait_seconds(wait_seconds)
     resolved_owner = owner_id if owner_id is not None else field.get("owner_id")
     record = {
@@ -477,7 +457,7 @@ def create_alert(
         "reply_wait_seconds": wait,
         "message": render_alert(field, risk, note),
         "risk": risk,
-        "cycle_key": cycle,
+        "cycle_key": cycle_key,
         "escalation": {"status": "pending", "attempts": 0, "sent_at": None},
         "_field": _field_snapshot(field),
     }
@@ -518,7 +498,7 @@ def create_alert(
     return store.update_alert(record)
 
 
-def get_alert_record(alert_id: str, owner_id: str | None = None, store=None) -> dict:
+def get_alert_record(alert_id: str, store=None, owner_id: str | None = None) -> dict:
     alert_id = _safe_id(alert_id)
     record = (store or get_state_store()).get_alert(alert_id)
     if record is None or (owner_id is not None and record.get("owner_id") != owner_id):
@@ -527,7 +507,7 @@ def get_alert_record(alert_id: str, owner_id: str | None = None, store=None) -> 
 
 
 def list_alert_records(
-    field_id: str | None = None, owner_id: str | None = None, store=None
+    field_id: str | None = None, store=None, owner_id: str | None = None
 ) -> list[dict]:
     if field_id is not None:
         field_id = _safe_id(field_id)
@@ -538,9 +518,9 @@ def record_acknowledgement(
     alert_id: str,
     text: str = "",
     source: str = "api",
-    owner_id: str | None = None,
     store=None,
     now_fn=None,
+    owner_id: str | None = None,
 ) -> dict:
     """Record a parent/farmer acknowledgement. Idempotent; prevents future escalation."""
     alert_id = _safe_id(alert_id)
@@ -692,9 +672,9 @@ def save_risk_evaluation(
     field_id: str,
     evaluation: dict,
     context: dict | None = None,
-    owner_id: str | None = None,
     store=None,
     now_fn=None,
+    owner_id: str | None = None,
 ) -> dict:
     field_id = _safe_id(field_id)
     record = {
@@ -708,10 +688,10 @@ def save_risk_evaluation(
     return record
 
 
-def get_risk_evaluation(field_id: str, owner_id: str | None = None, store=None) -> dict | None:
+def get_risk_evaluation(field_id: str, store=None, owner_id: str | None = None) -> dict | None:
     field_id = _safe_id(field_id)
     record = (store or get_state_store()).get_risk_evaluation(field_id)
-    if record and owner_id is not None and record.get("owner_id") not in (None, owner_id):
+    if owner_id is not None and record and record.get("owner_id") != owner_id:
         return None
     return record
 
@@ -866,10 +846,11 @@ def complete_reminder(
     check_status: str = "ok",
     store=None,
     now_fn=None,
+    owner_id: str | None = None,
 ) -> dict:
     """Advance a reminder to its next due time after a scheduled recheck."""
     store = store or get_state_store()
-    record = get_reminder_record(reminder_id, store=store)
+    record = get_reminder_record(reminder_id, owner_id=owner_id, store=store)
     now = _now(now_fn)
     checked = _parse_iso(checked_at) or now
     interval = int(record.get("interval_hours", 1))
@@ -1039,12 +1020,16 @@ def create_notification(
     }
     stored, created = store.create_notification(record)
     if not created:
+        if owner_id is not None and stored.get("owner_id") != owner_id:
+            raise NotificationNotFound("notification not found")
         return {**public_notification(stored), "duplicate": True}
     return {**public_notification(stored), "duplicate": False}
 
 
 def list_stored_notifications(
-    field_id: str | None = None, owner_id: str | None = None, store=None
+    field_id: str | None = None,
+    store=None,
+    owner_id: str | None = None,
 ) -> list[dict]:
     if field_id is not None:
         field_id = _safe_id(field_id)
@@ -1056,9 +1041,9 @@ def acknowledge_notification(
     notification_id: str,
     text: str = "",
     source: str = "api",
-    owner_id: str | None = None,
     store=None,
     now_fn=None,
+    owner_id: str | None = None,
 ) -> dict:
     notification_id = _safe_id(notification_id)
     store = store or get_state_store()
@@ -1077,7 +1062,9 @@ def acknowledge_notification(
 
 
 def list_notification_feed(
-    field_id: str | None = None, owner_id: str | None = None, store=None
+    field_id: str | None = None,
+    store=None,
+    owner_id: str | None = None,
 ) -> dict:
     """Unified in-app history: frost alerts plus reminder, escalation, and test notifications."""
     store = store or get_state_store()
@@ -1114,7 +1101,7 @@ def list_notification_feed(
                 "source": "alert",
             }
         )
-    notifications = list_stored_notifications(field_id, owner_id=owner_id, store=store)
+    notifications = list_stored_notifications(field_id, store=store, owner_id=owner_id)
     feed = sorted(
         alerts + notifications,
         key=lambda item: item.get("created_at") or "",
@@ -1128,19 +1115,29 @@ def acknowledge_feed_item(
     notification_id: str,
     text: str = "",
     source: str = "api",
-    owner_id: str | None = None,
     store=None,
     now_fn=None,
+    owner_id: str | None = None,
 ) -> dict:
     notification_id = _safe_id(notification_id)
     store = store or get_state_store()
     if notification_id.startswith("al_"):
         record = record_acknowledgement(
-            notification_id, text=text, source=source, owner_id=owner_id, store=store, now_fn=now_fn
+            notification_id,
+            text=text,
+            source=source,
+            store=store,
+            now_fn=now_fn,
+            owner_id=owner_id,
         )
         return public_alert(record)
     return acknowledge_notification(
-        notification_id, text=text, source=source, owner_id=owner_id, store=store, now_fn=now_fn
+        notification_id,
+        text=text,
+        source=source,
+        store=store,
+        now_fn=now_fn,
+        owner_id=owner_id,
     )
 
 

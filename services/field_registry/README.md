@@ -13,8 +13,8 @@
 ## Validation
 
 Fields validate names, language (`en`/`hi`), crop (`mustard`, `potato`, `wheat`), growth stage,
-latitude/longitude ranges, and optional contact details (`name`, `parent_chat_id`,
-`child_chat_id`, `contact_phone`). `PATCH` accepts partial updates and rejects unknown keys.
+latitude/longitude ranges, and optional contact details (`name`, `contact_phone`, `child_phone`,
+`whatsapp_consent`). `PATCH` accepts partial updates and rejects unknown keys.
 Contact details are returned by `GET /fields` and `GET /fields/{field_id}` for the dashboard.
 Do not log request bodies or contact details.
 

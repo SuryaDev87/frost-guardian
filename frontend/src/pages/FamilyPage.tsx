@@ -124,7 +124,7 @@ export function FamilyPage() {
               <dt className="text-xs font-semibold text-muted">{t('family.child')}</dt>
               <dd className="mt-0.5 text-base font-bold">{selectedField.child_name}</dd>
               <dd className="text-xs text-muted">
-                {t('family.childPhone')}: {selectedField.child_phone || t('family.telegramNone')}
+                {t('family.childPhone')}: {selectedField.child_phone || t('family.phoneNone')}
               </dd>
             </div>
             <div className="border-t border-cream-300 pt-4">
@@ -218,7 +218,6 @@ export function FamilyPage() {
               )}
             </ol>
             <p className="mt-3 rounded-2xl bg-cream-100 p-3.5 text-xs text-muted">
-              {t('family.howNote')}
             </p>
           </Card>
         </div>

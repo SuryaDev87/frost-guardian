@@ -4,6 +4,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from 'react'
@@ -95,6 +96,7 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
   const [demoScenario, setDemoScenarioState] = useState<DemoScenario>(readScenario)
   const [revision, setRevision] = useState(0)
   const [readRevision, setReadRevision] = useState(0)
+  const refreshedAlertIds = useRef(new Set<string>())
 
   const refresh = useCallback(() => setRevision((value) => value + 1), [])
 
@@ -274,7 +276,51 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
           false,
           selectedField.field_id,
         )
-        if (!cancelled) setEvaluation(nextEvaluation)
+        let evaluationSaveError: unknown = null
+        if (!isDemo) {
+          try {
+            await dataAdapter.saveRiskEvaluation(selectedField.field_id, nextEvaluation)
+          } catch (saveError) {
+            evaluationSaveError = saveError
+          }
+        }
+        if (!cancelled) {
+          setEvaluation(nextEvaluation)
+          if (evaluationSaveError) {
+            setError(
+              evaluationSaveError instanceof Error
+                ? evaluationSaveError.message
+                : 'Could not save the frost evaluation for AI explanation.',
+            )
+          }
+          if (
+            !isDemo &&
+            (nextEvaluation.risk.risk_level === 'high' ||
+              nextEvaluation.risk.risk_level === 'critical')
+          ) {
+            const createAlert = dataAdapter.createAlert
+            createAlert?.(selectedField, nextEvaluation.risk)
+              ?.then((alert) => {
+                if (!cancelled && !refreshedAlertIds.current.has(alert.id)) {
+                  if (refreshedAlertIds.current.size >= 200) {
+                    const oldest = refreshedAlertIds.current.values().next().value
+                    if (oldest) refreshedAlertIds.current.delete(oldest)
+                  }
+                  refreshedAlertIds.current.add(alert.id)
+                  refresh()
+                }
+              })
+              ?.catch((alertError: unknown) => {
+                if (!cancelled) {
+                  setError(
+                    alertError instanceof Error
+                      ? alertError.message
+                      : 'Could not save the frost alert.',
+                  )
+                }
+              })
+          }
+        }
       })
       .catch((err: unknown) => {
         if (!cancelled) {
@@ -289,7 +335,7 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
     return () => {
       cancelled = true
     }
-  }, [selectedField, demoScenario, isDemo, revision])
+  }, [selectedField, demoScenario, isDemo, revision, refresh])
 
   const unreadCount = useMemo(() => {
     void readRevision // recompute when alerts are marked read

@@ -28,8 +28,6 @@ export interface Field {
   lon: number
   location_name?: string
   language?: string
-  parent_chat_id?: string
-  child_chat_id?: string
   contact_phone?: string
   child_phone?: string
   whatsapp_consent?: boolean
@@ -47,7 +45,6 @@ export interface FieldInput {
   contact_phone?: string
   child_phone?: string
   whatsapp_consent?: boolean
-  child_chat_id?: string
 }
 
 export interface ForecastHour {
@@ -135,8 +132,6 @@ export interface FieldUpdate {
   contact_phone?: string
   child_phone?: string
   whatsapp_consent?: boolean
-  parent_chat_id?: string
-  child_chat_id?: string
 }
 
 export type DeliveryState =
@@ -179,6 +174,11 @@ export interface AlertRecord {
 export interface AlertFeed {
   available: boolean
   alerts: AlertRecord[]
+}
+
+export interface AlertCreateResult {
+  id: string
+  duplicate: boolean
 }
 
 export interface AiExplanation {
@@ -313,6 +313,8 @@ export interface DataAdapter {
     isRecheck?: boolean,
     fieldId?: string,
   ): Promise<Evaluation>
+  saveRiskEvaluation(fieldId: string, evaluation: Evaluation): Promise<void>
+  createAlert?(field: Field, risk: RiskAssessment): Promise<AlertCreateResult>
   listAlerts(fields: Field[], scenario?: DemoScenario): Promise<AlertFeed>
   listReminders(fieldId?: string): Promise<Reminder[]>
   createReminder(fieldId: string, intervalHours: number, message?: string): Promise<Reminder>

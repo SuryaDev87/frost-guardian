@@ -14,8 +14,6 @@ FIELD = {
     "parent_name": "Papa",
     "crop": "mustard",
     "stage": "flowering",
-    "parent_chat_id": "111",
-    "child_chat_id": "222",
 }
 RISK = {
     "score": 100,
@@ -36,13 +34,6 @@ def local_dir(tmp_path, monkeypatch):
 
 def outbox_files(tmp_path, kind="alert"):
     return list((tmp_path / "outbox").glob(f"*-{kind}.json"))
-
-
-def telegram_ok(channel="telegram"):
-    def send(*args, **kwargs):
-        return {"channel": channel, "kind": kwargs.get("kind", "alert"), "to": "1", "ok": True}
-
-    return send
 
 
 def test_only_alert_decision_creates_alert():
@@ -88,61 +79,6 @@ def test_failed_delivery_is_recorded_without_leaking_exception_text():
     assert "SECRET" not in json.dumps(record)
     with pytest.raises(core.AlertRefused, match="not successful"):
         core.escalate_alert(record["id"], store=LocalStateStore())
-
-
-def test_telegram_success_is_delivered_and_escalation_waits(local_dir):
-    t0 = datetime(2026, 12, 17, 12, 0, tzinfo=UTC)
-    state = LocalStateStore()
-
-    def send(kind):
-        return lambda *args, **kwargs: {
-            "channel": "telegram",
-            "kind": kind,
-            "to": "1",
-            "ok": True,
-            "simulated": False,
-        }
-
-    record = core.create_alert(
-        FIELD,
-        RISK,
-        "alert",
-        wait_seconds=60,
-        store=state,
-        now_fn=lambda: t0,
-        deliver_fn=send("alert"),
-    )
-    assert record["delivery_status"] == "delivered"
-    assert record["simulated"] is False
-    assert record["delivered_at"] == t0.isoformat()
-
-    with pytest.raises(core.AlertRefused, match="waiting period"):
-        core.escalate_alert(
-            record["id"],
-            store=state,
-            now_fn=lambda: t0 + timedelta(seconds=30),
-            send_fn=send("escalation"),
-        )
-
-    escalated = core.escalate_alert(
-        record["id"],
-        store=state,
-        now_fn=lambda: t0 + timedelta(seconds=61),
-        send_fn=send("escalation"),
-    )
-    assert escalated["escalation_status"] == "sent"
-    assert escalated["status"] == "escalated"
-    assert escalated["simulated"] is False
-    assert escalated["escalated"] is True
-
-    duplicate = core.escalate_alert(
-        record["id"],
-        store=state,
-        now_fn=lambda: t0 + timedelta(seconds=120),
-        send_fn=send("escalation"),
-    )
-    assert duplicate["duplicate"] is True
-    assert duplicate["escalated"] is True
 
 
 def test_outbox_escalation_is_marked_simulated_and_not_duplicated(local_dir):
@@ -332,7 +268,7 @@ def test_dynamodb_state_store_with_mock_table():
     t0 = datetime(2026, 12, 17, 12, 0, tzinfo=UTC)
 
     def send(*args, **kwargs):
-        return {"channel": "telegram", "kind": "alert", "to": "1", "ok": True}
+        return {"channel": "in_app", "kind": "alert", "to": "1", "ok": True}
 
     record = core.create_alert(
         FIELD,
@@ -344,12 +280,32 @@ def test_dynamodb_state_store_with_mock_table():
         now_fn=lambda: t0,
         deliver_fn=send,
     )
-    assert record["delivery_status"] == "delivered"
-    duplicate = core.create_alert(FIELD, RISK, "alert", cycle_key="night-ddb", store=second)
+    assert record["delivery_status"] == "in_app"
+    duplicate = core.create_alert(
+        FIELD,
+        RISK,
+        "alert",
+        cycle_key="night-ddb",
+        store=second,
+        now_fn=lambda: t0 + timedelta(seconds=1),
+    )
     assert duplicate["duplicate"] is True
     assert second.get_alert(record["id"])["id"] == record["id"]
     assert [a["id"] for a in second.list_alerts("abc12345")] == [record["id"]]
     assert first.list_alerts("other") == []
+
+    re_alert = core.create_alert(
+        FIELD,
+        RISK,
+        "alert",
+        cycle_key="night-ddb",
+        store=second,
+        now_fn=lambda: t0 + timedelta(hours=6, seconds=1),
+        deliver_fn=send,
+    )
+    assert re_alert.get("duplicate", False) is False
+    assert re_alert["id"] != record["id"]
+    assert len(second.list_alerts("abc12345")) == 2
 
     first.save_risk_evaluation("abc12345", {"field_id": "abc12345", "evaluation": {"x": 1}})
     assert second.get_risk_evaluation("abc12345")["evaluation"] == {"x": 1}
@@ -363,7 +319,7 @@ def test_dynamodb_state_store_with_mock_table():
         store=second,
         now_fn=lambda: t0 + timedelta(seconds=1),
         send_fn=lambda field, risk: {
-            "channel": "telegram",
+            "channel": "in_app",
             "kind": "escalation",
             "to": "2",
             "ok": True,
@@ -374,7 +330,7 @@ def test_dynamodb_state_store_with_mock_table():
         record["id"],
         store=first,
         now_fn=lambda: t0 + timedelta(seconds=2),
-        send_fn=lambda field, risk: {"channel": "telegram", "kind": "escalation", "ok": True},
+        send_fn=lambda field, risk: {"channel": "in_app", "kind": "escalation", "ok": True},
     )
     assert duplicate_escalation["duplicate"] is True
 

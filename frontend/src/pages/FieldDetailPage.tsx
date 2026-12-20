@@ -793,7 +793,7 @@ export function FieldDetailPage() {
                   <Button
                     variant="secondary"
                     size="md"
-                    disabled={explaining}
+                    disabled={explaining || loading || !evaluation}
                     onClick={explainWithAi}
                   >
                     <Bot size={15} aria-hidden="true" />

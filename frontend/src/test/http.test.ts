@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { apiAdapter, ApiError, authApi, clearAuthSession } from '../services/http'
+import type { Evaluation } from '../services/types'
 
 function mockFetch(status: number, body: unknown) {
   const fn = vi.fn().mockResolvedValue({
@@ -76,16 +77,16 @@ describe('http adapter', () => {
           simulated: true,
         },
         {
-          id: 'al_telegram0000000',
+          id: 'al_outbox0000000',
           field_id: 'abc12345',
           decision: 'alert',
           created_at: '2026-12-17T13:00:00+00:00',
-          channel: 'telegram',
-          delivery_status: 'delivered',
+          channel: 'outbox',
+          delivery_status: 'queued',
           acknowledgement_status: 'pending',
           escalation_status: 'sent',
           message: 'Hindi alert',
-          simulated: false,
+          simulated: true,
         },
       ],
     })
@@ -98,7 +99,7 @@ describe('http adapter', () => {
     expect(feed.alerts[0].delivery).toBe('queued')
     expect(feed.alerts[0].acknowledgement).toBe('confirmed')
     expect(feed.alerts[0].escalation).toBe('not_needed')
-    expect(feed.alerts[1].delivery).toBe('delivered')
+    expect(feed.alerts[1].delivery).toBe('queued')
     expect(feed.alerts[1].acknowledgement).toBe('awaiting')
     expect(feed.alerts[1].escalation).toBe('escalated')
   })
@@ -141,6 +142,48 @@ describe('http adapter', () => {
     await apiAdapter.acknowledgeAlert('al_123')
     expect(fetchMock).toHaveBeenCalledWith(
       'https://api.example.test/alerts/al_123/ack',
+      expect.objectContaining({ method: 'POST' }),
+    )
+  })
+
+  it('creates a frost alert through the persistent alert endpoint', async () => {
+    vi.stubEnv('VITE_FG_API_BASE_URL', 'https://api.example.test')
+    const fetchMock = mockFetch(201, {
+      id: 'al_1234567890abcdef',
+      duplicate: false,
+    })
+    const result = await apiAdapter.createAlert(
+      {
+        field_id: 'abc12345',
+        name: 'Iceland field',
+        parent_name: 'Farmer',
+        child_name: 'Child',
+        crop: 'mustard',
+        stage: 'flowering',
+        lat: 64.1466,
+        lon: -21.9426,
+      },
+      {
+        score: 95,
+        risk_level: 'critical',
+        confidence: 'high',
+        worst_hour: '2026-12-19T04:00',
+        min_temp_c: -1,
+        effective_min_c: -1,
+        critical_c: 2,
+        crop: 'mustard',
+        stage: 'flowering',
+        reasons: [],
+      },
+    )
+    const body = JSON.parse(String((fetchMock.mock.calls[0]?.[1] as RequestInit).body))
+
+    expect(result).toEqual({ id: 'al_1234567890abcdef', duplicate: false })
+    expect(body.decision).toBe('alert')
+    expect(body.field.field_id).toBe('abc12345')
+    expect(body.risk.risk_level).toBe('critical')
+    expect(fetchMock).toHaveBeenCalledWith(
+      'https://api.example.test/alerts',
       expect.objectContaining({ method: 'POST' }),
     )
   })
@@ -335,6 +378,40 @@ describe('connected mode new endpoints', () => {
     expect(fetchMock).toHaveBeenCalledWith(
       'https://api.example.test/scheduled/reminders',
       expect.objectContaining({ method: 'POST' }),
+    )
+  })
+
+  it('saves the deterministic evaluation for later AI explanation', async () => {
+    vi.stubEnv('VITE_FG_API_BASE_URL', 'https://api.example.test')
+    const evaluation = {
+      risk: {
+        score: 85,
+        risk_level: 'high',
+        confidence: 'high',
+        worst_hour: '2026-12-19T04:00',
+        min_temp_c: -0.5,
+        effective_min_c: -0.5,
+        critical_c: 0,
+        crop: 'mustard',
+        stage: 'flowering',
+        reasons: ['Frost risk'],
+      },
+      decision: 'alert',
+    } satisfies Evaluation
+    const fetchMock = mockFetch(200, { field_id: 'abc12345', evaluation })
+
+    await apiAdapter.saveRiskEvaluation('abc12345', evaluation)
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      'https://api.example.test/risk-evaluations',
+      expect.objectContaining({
+        method: 'POST',
+        body: JSON.stringify({
+          field_id: 'abc12345',
+          evaluation,
+          context: { source: 'dashboard' },
+        }),
+      }),
     )
   })
 

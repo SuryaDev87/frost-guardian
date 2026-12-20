@@ -56,6 +56,8 @@ def _auth_secret() -> str:
     global _FALLBACK_SECRET
     env_secret = os.getenv("FG_AUTH_SECRET", "").strip()
     if env_secret:
+        if len(env_secret) < 32:
+            raise RuntimeError("FG_AUTH_SECRET must be at least 32 characters")
         return env_secret
     secret_path = local_dir() / ".auth_secret"
     if secret_path.exists():

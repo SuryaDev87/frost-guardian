@@ -78,7 +78,7 @@ scenarios, thresholds and decision policy as `services/forecast/core.py` and
 
 Connected mode calls: `GET/POST /fields`, `GET/PATCH /fields/{id}`, `GET /forecast`,
 `POST /risk/evaluate`, `GET /alerts`, and `POST /alerts/{id}/ack`. It does not call any AI model.
-The browser never holds Gemini, AWS or Telegram secrets. For local setup, run
+The browser never holds Gemini or AWS secrets. For local setup, run
 `scripts/local_api.py` and set `VITE_FG_API_BASE_URL=http://127.0.0.1:3000`; see
 `docs/setup.md`.
 
@@ -93,7 +93,7 @@ The browser never holds Gemini, AWS or Telegram secrets. For local setup, run
   measured field reading.
 - **Last monitored time**: not available in connected mode.
 
-Remaining limits: no inbound Telegram reply webhook yet; no SMS/voice sending; crop thresholds
+Remaining limits: no SMS/voice sending; crop thresholds
 are placeholders until verified; real browser visual review of connected mode is still
 recommended after UI changes.
 

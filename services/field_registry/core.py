@@ -19,8 +19,6 @@ REQUIRED = ("child_name", "parent_name", "crop", "stage", "lat", "lon")
 OPTIONAL = (
     "name",
     "location_name",
-    "parent_chat_id",
-    "child_chat_id",
     "contact_phone",
     "child_phone",
     "whatsapp_consent",
@@ -64,12 +62,6 @@ def _clean_optional(data: dict) -> dict:
         if len(place) > 120:
             raise ValidationError("location_name must be at most 120 characters")
         cleaned["location_name"] = place
-    for key in ("parent_chat_id", "child_chat_id"):
-        if data.get(key):
-            value = str(data[key]).strip()
-            if len(value) > 64:
-                raise ValidationError(f"{key} must be at most 64 characters")
-            cleaned[key] = value
     for key in ("contact_phone", "child_phone"):
         if data.get(key):
             phone = str(data[key]).strip()
@@ -137,10 +129,10 @@ def update_field(existing: dict, patch: dict) -> dict:
             merged[key] = False
         else:
             merged[key] = value
-    result = {**validate_field(merged), "field_id": existing["field_id"]}
-    if existing.get("owner_id"):
-        result["owner_id"] = existing["owner_id"]
-    return result
+    updated = {**validate_field(merged), "field_id": existing["field_id"]}
+    if existing.get("owner_id") is not None:
+        updated["owner_id"] = existing["owner_id"]
+    return updated
 
 
 def _safe_field_id(field_id: str) -> bool:
@@ -169,7 +161,7 @@ class JsonFileStore:
 
     def create(self, data: dict, owner_id: str | None = None) -> dict:
         field = {"field_id": uuid.uuid4().hex[:8], **validate_field(data)}
-        if owner_id:
+        if owner_id is not None:
             if not _safe_field_id(owner_id):
                 raise ValidationError("invalid owner_id")
             field["owner_id"] = owner_id
@@ -184,16 +176,16 @@ class JsonFileStore:
             return None
         with self._lock:
             field = self._read().get(field_id)
-            if field and owner_id is not None and field.get("owner_id") != owner_id:
-                return None
-            return field
+        if owner_id is not None and field and field.get("owner_id") != owner_id:
+            return None
+        return field
 
     def list(self, owner_id: str | None = None) -> list[dict]:
         with self._lock:
-            items = list(self._read().values())
+            fields = list(self._read().values())
         if owner_id is not None:
-            items = [f for f in items if f.get("owner_id") == owner_id]
-        return items
+            fields = [field for field in fields if field.get("owner_id") == owner_id]
+        return fields
 
     def update(self, field_id: str, data: dict, owner_id: str | None = None) -> dict | None:
         if not _safe_field_id(field_id):
@@ -201,7 +193,7 @@ class JsonFileStore:
         with self._lock:
             fields = self._read()
             existing = fields.get(field_id)
-            if existing is None:
+            if existing is None or (owner_id is not None and existing.get("owner_id") != owner_id):
                 return None
             if owner_id is not None and existing.get("owner_id") != owner_id:
                 return None
@@ -216,9 +208,7 @@ class JsonFileStore:
         with self._lock:
             fields = self._read()
             existing = fields.get(field_id)
-            if existing is None:
-                return False
-            if owner_id is not None and existing.get("owner_id") != owner_id:
+            if existing is None or (owner_id is not None and existing.get("owner_id") != owner_id):
                 return False
             del fields[field_id]
             self._write(fields)
@@ -269,7 +259,7 @@ class DynamoDBStore:
 
     def create(self, data: dict, owner_id: str | None = None) -> dict:
         field = {"field_id": uuid.uuid4().hex[:8], **validate_field(data)}
-        if owner_id:
+        if owner_id is not None:
             if not _safe_field_id(owner_id):
                 raise ValidationError("invalid owner_id")
             field["owner_id"] = owner_id
@@ -280,10 +270,8 @@ class DynamoDBStore:
         if not _safe_field_id(field_id):
             return None
         item = self.table.get_item(Key={"field_id": field_id}).get("Item")
-        if not item:
-            return None
-        field = self._from_dynamo(item)
-        if owner_id is not None and field.get("owner_id") != owner_id:
+        field = self._from_dynamo(item) if item else None
+        if owner_id is not None and field and field.get("owner_id") != owner_id:
             return None
         return field
 
@@ -300,7 +288,7 @@ class DynamoDBStore:
             if not start_key:
                 break
         if owner_id is not None:
-            fields = [f for f in fields if f.get("owner_id") == owner_id]
+            fields = [field for field in fields if field.get("owner_id") == owner_id]
         return fields
 
     def update(self, field_id: str, data: dict, owner_id: str | None = None) -> dict | None:

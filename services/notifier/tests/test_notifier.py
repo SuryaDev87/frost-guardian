@@ -43,10 +43,3 @@ def test_reply_tracking_roundtrip():
 def test_unsafe_field_ids_rejected(bad_id):
     with pytest.raises(core.NotifierError):
         core.has_replied(bad_id)
-
-
-def test_telegram_requires_token(monkeypatch):
-    monkeypatch.setenv("FG_NOTIFY_CHANNEL", "telegram")
-    monkeypatch.delenv("TELEGRAM_BOT_TOKEN", raising=False)
-    with pytest.raises(core.NotifierError, match="TELEGRAM_BOT_TOKEN"):
-        core.send_frost_alert(FIELD, RISK)

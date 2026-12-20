@@ -9,4 +9,4 @@ Turns text into Hindi speech and a farmer's voice note into text.
 
 Status: **not started.** Good first issue for a contributor. It should expose the same two
 operations locally and over HTTP (`POST /voice/speak`, `POST /voice/transcribe`) and be wired
-into the notifier (send audio) and the Telegram webhook (receive voice replies).
+into the notifier (send audio) and a future voice reply integration.

@@ -209,11 +209,11 @@ def process_due_reminders(
 
             alert_id = None
             duplicate_alert = False
-            if decision == "alert":
+            if risk_level in ("high", "critical"):
                 record = api.create_alert(
                     field,
                     risk,
-                    decision,
+                    "alert",
                     cycle_key=risk.get("worst_hour") or None,
                     owner_id=field.get("owner_id") or reminder.get("owner_id"),
                 )

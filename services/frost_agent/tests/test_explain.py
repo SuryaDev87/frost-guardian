@@ -11,6 +11,19 @@ FIELD = {
     "stage": "flowering",
 }
 
+SAVED_EVALUATION = {
+    "evaluation": {
+        "decision": "alert",
+        "risk": {
+            "risk_level": "high",
+            "score": 85,
+            "min_temp_c": -0.5,
+            "critical_c": 0.0,
+            "recommendations": ["Light watering"],
+        },
+    }
+}
+
 
 class FakeClients:
     def __init__(self, saved=None):
@@ -68,7 +81,9 @@ def test_explain_returns_clear_error_when_model_unavailable():
         raise RuntimeError("quota exhausted")
 
     try:
-        explain.explain_field("abc12345", clients=FakeClients(), build_agent=fail_agent)
+        explain.explain_field(
+            "abc12345", clients=FakeClients(SAVED_EVALUATION), build_agent=fail_agent
+        )
         raise AssertionError("expected ExplainError")
     except explain.ExplainError as exc:
         assert "unavailable" in str(exc).lower()
@@ -84,12 +99,25 @@ def test_explain_handler_validates_and_handles_missing_field():
     assert bad["statusCode"] == 400
     unavailable = explain.lambda_handler(
         {"body": json.dumps({"field_id": "abc12345"})},
-        clients=FakeClients(),
+        clients=FakeClients(SAVED_EVALUATION),
         build_agent=lambda **kwargs: (_ for _ in ()).throw(RuntimeError("no key")),
     )
     assert unavailable["statusCode"] == 503
     body = json.loads(unavailable["body"])
     assert "deterministic" in body["error"].lower()
+
+
+def test_explain_refuses_to_call_ai_without_a_saved_evaluation():
+    called = False
+
+    def build_agent(**kwargs):
+        nonlocal called
+        called = True
+        return lambda prompt: "invented explanation"
+
+    with pytest.raises(explain.ExplainError, match="No saved frost evaluation"):
+        explain.explain_field("abc12345", clients=FakeClients(), build_agent=build_agent)
+    assert called is False
 
 
 def test_explain_surfaces_missing_key_as_clear_error(caplog):
@@ -101,7 +129,9 @@ def test_explain_surfaces_missing_key_as_clear_error(caplog):
 
     with caplog.at_level("ERROR", logger="frost_agent.explain"):
         with pytest.raises(explain.ExplainError) as exc_info:
-            explain.explain_field("abc12345", clients=FakeClients(), build_agent=fail_agent)
+            explain.explain_field(
+                "abc12345", clients=FakeClients(SAVED_EVALUATION), build_agent=fail_agent
+            )
     message = str(exc_info.value)
     assert "GEMINI_API_KEY" in message
     assert "unavailable" in message.lower()
@@ -115,7 +145,9 @@ def test_explain_handles_missing_package_with_install_hint():
         raise ModuleNotFoundError("No module named 'ollama'", name="ollama")
 
     with pytest.raises(explain.ExplainError) as exc_info:
-        explain.explain_field("abc12345", clients=FakeClients(), build_agent=fail_agent)
+        explain.explain_field(
+            "abc12345", clients=FakeClients(SAVED_EVALUATION), build_agent=fail_agent
+        )
     message = str(exc_info.value)
     assert "ollama" in message
     assert "pip install" in message
@@ -127,7 +159,9 @@ def test_explain_reports_quota_without_raw_provider_text():
         raise RuntimeError("429 RESOURCE_EXHAUSTED for key=SECRET-VALUE")
 
     with pytest.raises(explain.ExplainError) as exc_info:
-        explain.explain_field("abc12345", clients=FakeClients(), build_agent=fail_agent)
+        explain.explain_field(
+            "abc12345", clients=FakeClients(SAVED_EVALUATION), build_agent=fail_agent
+        )
     message = str(exc_info.value)
     assert "quota" in message.lower() or "rate limit" in message.lower()
     assert "SECRET-VALUE" not in message
@@ -138,7 +172,9 @@ def test_explain_reports_deprecated_or_missing_model_clearly():
         raise RuntimeError("404 NOT_FOUND: models/gemini-2.5-flash is no longer available")
 
     with pytest.raises(explain.ExplainError) as exc_info:
-        explain.explain_field("abc12345", clients=FakeClients(), build_agent=fail_agent)
+        explain.explain_field(
+            "abc12345", clients=FakeClients(SAVED_EVALUATION), build_agent=fail_agent
+        )
     message = str(exc_info.value)
     assert "FG_MODEL_ID" in message
     assert "gemini-3.5-flash-lite" in message
@@ -157,7 +193,7 @@ def test_explain_supports_regional_languages_and_rejects_unknown():
     result = explain.explain_field(
         "abc12345",
         language="te",
-        clients=FakeClients(),
+        clients=FakeClients(SAVED_EVALUATION),
         build_agent=fake_build_agent,
     )
     assert result["language"] == "te"

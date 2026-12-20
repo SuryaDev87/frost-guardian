@@ -125,6 +125,19 @@ def test_ambiguous_name_requires_email_or_mobile():
         core.authenticate("Suresh", "same-secret", store=store)
 
 
+def test_short_configured_auth_secret_is_rejected(monkeypatch):
+    monkeypatch.setenv("FG_AUTH_SECRET", "not-a-secure-secret")
+    with pytest.raises(RuntimeError, match="at least 32 characters"):
+        core.issue_token(
+            {
+                "user_id": "user123",
+                "name": "Farmer",
+                "email": "farmer@example.com",
+                "mobile": "9876543210",
+            }
+        )
+
+
 def test_local_api_enforces_user_isolation(tmp_path, monkeypatch):
     monkeypatch.setenv("FG_LOCAL_DIR", str(tmp_path))
     monkeypatch.setenv("FG_REQUIRE_AUTH", "true")

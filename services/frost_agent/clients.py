@@ -122,6 +122,7 @@ def create_alert(
     cycle_key: str | None = None,
     wait_seconds: float | None = None,
     owner_id: str | None = None,
+    now_fn=None,
 ) -> dict:
     if mode() == "cloud":
         body = {"field": field, "risk": risk, "decision": decision, "note": note}
@@ -138,6 +139,7 @@ def create_alert(
         cycle_key=cycle_key,
         wait_seconds=wait_seconds,
         owner_id=owner_id or field.get("owner_id"),
+        now_fn=now_fn,
     )
 
 

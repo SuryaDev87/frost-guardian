@@ -47,8 +47,6 @@ def _alert_delivery_ok(result: dict) -> bool:
         return result.get("ok") is True or result.get("delivery_status") == "in_app"
     if channel == "whatsapp":
         return result.get("ok") is True and bool(result.get("message_id"))
-    if channel == "telegram":
-        return result.get("ok") is True
     if channel == "outbox":
         return (result.get("kind") == "alert" and bool(result.get("file"))) or result.get(
             "delivery_status"

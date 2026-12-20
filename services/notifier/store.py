@@ -387,11 +387,10 @@ class DynamoDBStateStore:
                 if item.get("type") != "alert":
                     continue
                 record = _from_dynamo(item.get("data", {}))
-                if field_id is not None and record.get("field_id") != field_id:
-                    continue
-                if owner_id is not None and record.get("owner_id") != owner_id:
-                    continue
-                alerts.append(record)
+                if (field_id is None or record.get("field_id") == field_id) and (
+                    owner_id is None or record.get("owner_id") == owner_id
+                ):
+                    alerts.append(record)
             start_key = page.get("LastEvaluatedKey")
             if not start_key:
                 break

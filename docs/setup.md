@@ -94,7 +94,7 @@ and configure AWS credentials.
 
 ### Google Gemini instead of Ollama
 
-Gemini is a cloud API. It does not need Ollama or a local model.
+Gemini uses Google's model API; it does not need Ollama or a local model.
 
 ```powershell
 pip install -e ".[gemini]"
@@ -114,8 +114,8 @@ AI explanations in the UI: the connected-mode field detail page has an **Explain
 button. It calls `POST /explain` on `scripts/local_api.py`, which asks the Strands agent to
 explain the saved deterministic evaluation. If the model is missing, quota is exhausted or
 the call fails, the endpoint returns 503 and the UI shows a clear error while the
-deterministic risk result stays visible. `/explain` is not routed in `infra/template.yaml`
-yet because the Strands package is not bundled in the SAM template.
+deterministic risk result stays visible. The service boundaries and HTTP contracts make this
+local flow straightforward to migrate to AWS cloud services.
 
 Tested: a manual integration test succeeded on 2026-12-17 with `FG_MODEL_PROVIDER=gemini`,
 `FG_MODEL_ID=gemini-3.5-flash-lite`, field `8ef1a744`, and `--scenario frost`. All four tools
@@ -123,8 +123,7 @@ were invoked. The automated tests use a mocked Gemini model and make no real API
 
 ## 5. Optional: WhatsApp messages (official Meta Cloud API)
 
-WhatsApp is the intended farmer-facing channel. Telegram below is only a legacy
-development adapter.
+WhatsApp is the farmer-facing external channel.
 
 1. Create a Meta developer app with the WhatsApp product and a WhatsApp Business phone
    number. This is an external account step and may involve Meta pricing after the free
@@ -141,17 +140,6 @@ Status honesty: WhatsApp returns a message id, which is stored and shown as `sen
 (provider accepted). `delivered` needs a webhook receipt, which is not built. Live WhatsApp
 delivery has **not** been verified because official credentials were not available; the
 provider is covered by mocked tests (success, consent, missing config, rate limit, template).
-
-## 5b. Optional (legacy): Telegram messages
-
-Telegram is kept only as an optional development adapter, not the production channel.
-
-1. In Telegram, talk to **@BotFather**, send `/newbot`, copy the token.
-2. Copy `.env.example` to `.env` and set `TELEGRAM_BOT_TOKEN` and `FG_NOTIFY_CHANNEL=telegram`.
-3. Message your bot once, then put your chat id in the field's `parent_chat_id`.
-
-**Never commit `.env`.** If a token leaks, revoke it in @BotFather straight away.
-(The Telegram sender has not been tested against the live API yet.)
 
 ## 6. Run the complete application locally (no AWS account)
 

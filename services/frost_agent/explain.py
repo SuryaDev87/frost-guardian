@@ -106,13 +106,17 @@ def explain_field(
         raise LookupError("field not found")
     try:
         saved = clients.get_risk_evaluation(field_id)
-    except Exception:
-        saved = None
-    if (
-        not (saved and saved.get("evaluation"))
-        and field.get("lat") is not None
-        and field.get("lon") is not None
-    ):
+    except Exception as exc:
+        logger.exception("Could not load saved frost evaluation")
+        raise ExplainError(
+            "The saved frost evaluation could not be loaded. Refresh the field risk and try again."
+        ) from exc
+    evaluation = saved.get("evaluation") if isinstance(saved, dict) else None
+    if not isinstance(evaluation, dict) or not isinstance(evaluation.get("risk"), dict):
+        if field.get("lat") is None or field.get("lon") is None:
+            raise ExplainError(
+                "No saved frost evaluation is available. Refresh the field risk and try again."
+            )
         try:
             forecast = clients.get_forecast(field["lat"], field["lon"])
             live_evaluation = clients.evaluate_risk(
@@ -126,11 +130,18 @@ def explain_field(
                 field_id,
                 live_evaluation,
                 context={"phase": "explain"},
-                owner_id=field.get("owner_id"),
+                owner_id=owner_id or field.get("owner_id"),
             )
             saved = {"evaluation": live_evaluation}
-        except Exception:
-            pass
+            evaluation = live_evaluation
+        except Exception as exc:
+            logger.exception("Could not produce a fresh deterministic frost evaluation")
+            raise ExplainError(
+                "No saved frost evaluation is available and a fresh evaluation could not be "
+                "produced. Refresh the field risk and try again."
+            ) from exc
+    if not isinstance(evaluation, dict) or not isinstance(evaluation.get("risk"), dict):
+        raise ExplainError("The field has no complete deterministic frost evaluation to explain.")
     prompt = build_prompt(field, saved, language, question)
     try:
         if build_agent is None:

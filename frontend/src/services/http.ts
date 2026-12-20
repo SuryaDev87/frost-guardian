@@ -15,12 +15,14 @@ import type {
   NotificationRecord,
   Reminder,
   ReminderRunResult,
+  RiskAssessment,
+  AlertCreateResult,
 } from './types'
 
 /**
  * HTTP adapter for the Frost Guardian API (contracts/openapi.yaml).
  * Endpoints used: GET/POST/PATCH /fields, GET /forecast, POST /risk/evaluate,
- * GET /alerts, POST /alerts/{id}/ack. No secrets belong in this file.
+ * POST /risk-evaluations, GET /alerts, POST /alerts/{id}/ack. No secrets belong in this file.
  */
 
 const LABELS_KEY = 'fg.api.fieldLabels.v1'
@@ -205,8 +207,6 @@ interface BackendField {
   lat: number
   lon: number
   language?: string
-  parent_chat_id?: string
-  child_chat_id?: string
   contact_phone?: string
   child_phone?: string
   whatsapp_consent?: boolean
@@ -240,6 +240,7 @@ interface BackendAlert {
   escalation_status?: string
   message?: string
   simulated?: boolean
+  duplicate?: boolean
 }
 
 function mapDelivery(raw: BackendAlert): DeliveryState {
@@ -355,8 +356,6 @@ function mapAlert(raw: BackendAlert): AlertRecord {
         ? 'Local outbox (simulated)'
         : raw.channel === 'whatsapp'
           ? 'WhatsApp'
-          : raw.channel === 'telegram'
-            ? 'Telegram (legacy)'
             : (raw.channel ?? 'In-app dashboard')
   return {
     id: raw.id,
@@ -375,7 +374,9 @@ function mapAlert(raw: BackendAlert): AlertRecord {
   }
 }
 
-export const apiAdapter: DataAdapter = {
+export const apiAdapter: DataAdapter & {
+  createAlert(field: Field, risk: RiskAssessment): Promise<AlertCreateResult>
+} = {
   mode: 'api',
   isDemo: false,
 
@@ -411,7 +412,6 @@ export const apiAdapter: DataAdapter = {
       ...(input.whatsapp_consent !== undefined
         ? { whatsapp_consent: input.whatsapp_consent }
         : {}),
-      ...(input.child_chat_id ? { child_chat_id: input.child_chat_id } : {}),
     }
     const created = await request<BackendField>('/fields', {
       method: 'POST',
@@ -440,8 +440,6 @@ export const apiAdapter: DataAdapter = {
     if (update.contact_phone !== undefined) payload.contact_phone = update.contact_phone.trim()
     if (update.child_phone !== undefined) payload.child_phone = update.child_phone.trim()
     if (update.whatsapp_consent !== undefined) payload.whatsapp_consent = update.whatsapp_consent
-    if (update.parent_chat_id !== undefined) payload.parent_chat_id = update.parent_chat_id.trim()
-    if (update.child_chat_id !== undefined) payload.child_chat_id = update.child_chat_id.trim()
     const updated = await request<BackendField>(`/fields/${encodeURIComponent(fieldId)}`, {
       method: 'PATCH',
       body: JSON.stringify(payload),
@@ -522,6 +520,37 @@ export const apiAdapter: DataAdapter = {
         ...(fieldId ? { field_id: fieldId } : {}),
       }),
     })
+  },
+
+  async saveRiskEvaluation(fieldId: string, evaluation: Evaluation) {
+    await request('/risk-evaluations', {
+      method: 'POST',
+      body: JSON.stringify({
+        field_id: fieldId,
+        evaluation,
+        context: { source: 'dashboard' },
+      }),
+    })
+  },
+
+  async createAlert(field, risk) {
+    const alert = await request<BackendAlert>('/alerts', {
+      method: 'POST',
+      body: JSON.stringify({
+        field: {
+          field_id: field.field_id,
+          name: field.name,
+          crop: field.crop,
+          stage: field.stage,
+          parent_name: field.parent_name,
+          child_name: field.child_name,
+          language: field.language ?? 'en',
+        },
+        risk,
+        decision: 'alert',
+      }),
+    })
+    return { id: alert.id, duplicate: Boolean(alert.duplicate) }
   },
 
   async listAlerts(): Promise<AlertFeed> {

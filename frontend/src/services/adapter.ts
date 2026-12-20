@@ -16,6 +16,9 @@ export const dataAdapter: DataAdapter = {
   get isDemo() {
     return resolveAdapter().isDemo
   },
+  get createAlert() {
+    return resolveAdapter().createAlert
+  },
   listFields: () => resolveAdapter().listFields(),
   getField: (fieldId) => resolveAdapter().getField(fieldId),
   createField: (input) => resolveAdapter().createField(input),
@@ -29,6 +32,8 @@ export const dataAdapter: DataAdapter = {
   getForecast: (field, scenario) => resolveAdapter().getForecast(field, scenario),
   evaluateRisk: (forecast, crop, stage, isRecheck, fieldId) =>
     resolveAdapter().evaluateRisk(forecast, crop, stage, isRecheck, fieldId),
+  saveRiskEvaluation: (fieldId, evaluation) =>
+    resolveAdapter().saveRiskEvaluation(fieldId, evaluation),
   listAlerts: (fields, scenario) => resolveAdapter().listAlerts(fields, scenario),
   listReminders: (fieldId) => resolveAdapter().listReminders(fieldId),
   createReminder: (fieldId, intervalHours, message) =>

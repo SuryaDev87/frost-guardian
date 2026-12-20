@@ -69,8 +69,14 @@ def _path_id(event) -> str:
 
 
 def _owner_id(event) -> str | None:
-    uid = (event.get("requestContext") or {}).get("authorizer", {}).get("lambda", {}).get("user_id")
-    return str(uid) if uid else None
+    authorizer = (event.get("requestContext") or {}).get("authorizer") or {}
+    lambda_context = authorizer.get("lambda") or {}
+    user_id = lambda_context.get("user_id")
+    return user_id if isinstance(user_id, str) and user_id else None
+
+
+def _public_field(field: dict) -> dict:
+    return {key: value for key, value in field.items() if key != "owner_id"}
 
 
 def lambda_handler(event, context=None, store=None):
@@ -79,15 +85,24 @@ def lambda_handler(event, context=None, store=None):
     owner_id = _owner_id(event)
     try:
         if route == "POST /fields":
-            return _response(201, store.create(_body(event), owner_id=owner_id))
+            field = store.create(_body(event), owner_id=owner_id)
+            return _response(201, _public_field(field))
         if route == "GET /fields":
-            return _response(200, store.list(owner_id=owner_id))
+            return _response(200, [_public_field(field) for field in store.list(owner_id=owner_id)])
         if route == "GET /fields/{field_id}":
             field = store.get(_path_id(event), owner_id=owner_id)
-            return _response(200, field) if field else _response(404, {"error": "not found"})
+            return (
+                _response(200, _public_field(field))
+                if field
+                else _response(404, {"error": "not found"})
+            )
         if route == "PATCH /fields/{field_id}":
             field = store.update(_path_id(event), _body(event), owner_id=owner_id)
-            return _response(200, field) if field else _response(404, {"error": "not found"})
+            return (
+                _response(200, _public_field(field))
+                if field
+                else _response(404, {"error": "not found"})
+            )
         if route == "DELETE /fields/{field_id}":
             field_id = _path_id(event)
             deleted = store.delete(field_id, owner_id=owner_id)

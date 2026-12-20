@@ -89,7 +89,7 @@ def test_tools_refuse_alert_when_notifier_reports_failure(field, tmp_path, monke
         tools.clients,
         "create_alert",
         lambda *args, **kwargs: {
-            "channel": "telegram",
+            "channel": "outbox",
             "kind": "alert",
             "to": "123",
             "ok": False,

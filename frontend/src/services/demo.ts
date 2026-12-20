@@ -526,7 +526,6 @@ export const demoAdapter: DataAdapter = {
       contact_phone: input.contact_phone?.trim() || undefined,
       child_phone: input.child_phone?.trim() || undefined,
       whatsapp_consent: input.whatsapp_consent,
-      child_chat_id: input.child_chat_id?.trim() || undefined,
       language: 'hi',
     }
     demoFields = [...demoFields, field]
@@ -559,12 +558,6 @@ export const demoAdapter: DataAdapter = {
         : {}),
       ...(update.whatsapp_consent !== undefined
         ? { whatsapp_consent: update.whatsapp_consent }
-        : {}),
-      ...(update.parent_chat_id !== undefined
-        ? { parent_chat_id: update.parent_chat_id.trim() || undefined }
-        : {}),
-      ...(update.child_chat_id !== undefined
-        ? { child_chat_id: update.child_chat_id.trim() || undefined }
         : {}),
     }
     demoFields = [...demoFields.slice(0, index), updated, ...demoFields.slice(index + 1)]
@@ -638,6 +631,8 @@ export const demoAdapter: DataAdapter = {
   async evaluateRisk(forecast, crop, stage, isRecheck = false, fieldId) {
     return makeDemoEvaluation(forecast, crop, stage, isRecheck, fieldId)
   },
+
+  async saveRiskEvaluation() {},
 
   async listAlerts(fields, scenario = 'frost') {
     return buildDemoAlerts(fields, scenario)

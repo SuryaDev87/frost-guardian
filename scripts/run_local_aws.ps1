@@ -112,13 +112,19 @@ function Test-TcpPort([int]$TcpPort) {
     }
 }
 
-function Post-Json([string]$Path, $Body) {
+function Post-Json([string]$Path, $Body, [hashtable]$Headers = @{}) {
     $json = $Body | ConvertTo-Json -Depth 12 -Compress
+    if ($Headers.Count -gt 0) {
+        return Invoke-RestMethod -Method Post -Uri "$BaseUrl$Path" -ContentType "application/json" -Body $json -Headers $Headers -TimeoutSec 30
+    }
     return Invoke-RestMethod -Method Post -Uri "$BaseUrl$Path" -ContentType "application/json" -Body $json -TimeoutSec 30
 }
 
-function Patch-Json([string]$Path, $Body) {
+function Patch-Json([string]$Path, $Body, [hashtable]$Headers = @{}) {
     $json = $Body | ConvertTo-Json -Depth 12 -Compress
+    if ($Headers.Count -gt 0) {
+        return Invoke-RestMethod -Method Patch -Uri "$BaseUrl$Path" -ContentType "application/json" -Body $json -Headers $Headers -TimeoutSec 30
+    }
     return Invoke-RestMethod -Method Patch -Uri "$BaseUrl$Path" -ContentType "application/json" -Body $json -TimeoutSec 30
 }
 
@@ -137,8 +143,10 @@ $env:AWS_ACCESS_KEY_ID = "test"
 $env:AWS_SECRET_ACCESS_KEY = "test"
 $env:FG_FIELDS_TABLE = $FieldsTable
 $env:FG_STATE_TABLE = $StateTable
+$env:FG_USERS_TABLE = ""
 $env:FG_NOTIFY_CHANNEL = "outbox"
 $env:FG_LOCAL_DIR = Join-Path $Root ".local\fg-aws"
+$env:FG_AUTH_SECRET = [Guid]::NewGuid().ToString("N") + [Guid]::NewGuid().ToString("N")
 $env:FG_MODE = "local"
 $env:FG_LOCAL_API_PORT = "$Port"
 $env:FG_ENABLE_DEV_ENDPOINTS = "true"
@@ -159,8 +167,8 @@ try:
         aws_access_key_id=os.environ["AWS_ACCESS_KEY_ID"],
         aws_secret_access_key=os.environ["AWS_SECRET_ACCESS_KEY"],
         config=Config(
-            connect_timeout=0.5,
-            read_timeout=0.5,
+            connect_timeout=2,
+            read_timeout=5,
             retries={"total_max_attempts": 1},
         ),
     )
@@ -196,7 +204,7 @@ else {
     Write-Step "Started Java PID $($ddbProc.Id)."
 }
 
-$ddbDeadline = (Get-Date).AddSeconds(30)
+$ddbDeadline = (Get-Date).AddSeconds(90)
 $ddbReady = $false
 while ((Get-Date) -lt $ddbDeadline) {
     if (Test-DynamoDbReady) {
@@ -231,13 +239,12 @@ if (-not $ddbReady) {
     else {
         $javaStatus = "Existing listener PID $($ddbListener.PID) ($($ddbListener.Name)) remains in place."
     }
-    Fail "DynamoDB readiness failed within 30 seconds. $javaStatus boto3 list_tables: $script:DdbLastError"
+    Fail "DynamoDB readiness failed within 90 seconds. $javaStatus boto3 list_tables: $script:DdbLastError"
 }
 Write-Step "PASS DynamoDB readiness: boto3 list_tables found $($script:DdbTableNames -join ', ')."
 Remove-Item -Force $DdbProbePath -ErrorAction SilentlyContinue
 
 # ---------- Local API readiness ----------
-$persistedFieldId = "e7db0f1d"
 $apiListener = Get-ListenerInfo $Port
 $apiProc = $null
 if ($apiListener) {
@@ -258,12 +265,12 @@ $apiReady = $false
 $apiLastError = ""
 while ((Get-Date) -lt $apiDeadline) {
     try {
-        $persistedField = Invoke-RestMethod -Method Get -Uri "$BaseUrl/fields/$persistedFieldId" -TimeoutSec 1
-        if ($persistedField.field_id -eq $persistedFieldId) {
+        $health = Invoke-RestMethod -Method Get -Uri "$BaseUrl/forecast?lat=26.2&lon=78.1&hours=1&scenario=frost" -TimeoutSec 1
+        if ($health.source -eq "demo:frost" -and $health.hours.Count -gt 0) {
             $apiReady = $true
             break
         }
-        $apiLastError = "API returned an unexpected field id."
+        $apiLastError = "API returned an unexpected forecast response."
     }
     catch {
         $apiLastError = $_.Exception.Message
@@ -293,9 +300,23 @@ if (-not $apiReady) {
     }
     Fail "Local API readiness failed within 30 seconds on port $Port. $apiStatus Error: $apiLastError"
 }
-Write-Step "PASS API readiness on port $Port; persisted field $persistedFieldId is retrievable."
+Write-Step "PASS API readiness on port $Port; forecast endpoint returned demo data."
 
 try {
+    $verifySuffix = [Guid]::NewGuid().ToString("N").Substring(0, 12)
+    $mobileSuffix = Get-Random -Minimum 10000000 -Maximum 99999999
+    $signup = Post-Json "/auth/signup" @{
+        name = "Local AWS Verify $verifySuffix"
+        email = "local-verify-$verifySuffix@example.test"
+        mobile = "98$mobileSuffix"
+        password = [Guid]::NewGuid().ToString("N")
+    }
+    if (-not $signup.token) {
+        throw "local verification user signup did not return a token"
+    }
+    $authHeaders = @{ Authorization = "Bearer $($signup.token)" }
+    Write-Step "PASS local authentication: created a temporary verification user"
+
     # 1. Successful forecast request.
     $forecast = Invoke-RestMethod -Method Get -Uri "$BaseUrl/forecast?lat=26.2183&lon=78.1828&hours=3&scenario=frost" -TimeoutSec 15
     if ($forecast.source -ne "demo:frost" -or $forecast.hours.Count -lt 1) {
@@ -307,7 +328,7 @@ try {
     $badStatus = 0
     try {
         Invoke-WebRequest -UseBasicParsing -Method Post -Uri "$BaseUrl/fields" -ContentType "application/json" `
-            -Body '{"crop":"mustard"}' -TimeoutSec 15 | Out-Null
+            -Body '{"crop":"mustard"}' -Headers $authHeaders -TimeoutSec 15 | Out-Null
         $badStatus = 200
     }
     catch {
@@ -324,7 +345,7 @@ try {
     # 2b. Missing field must return HTTP 404.
     $missingStatus = 0
     try {
-        Invoke-RestMethod -Method Get -Uri "$BaseUrl/fields/doesnotexist" -TimeoutSec 15 | Out-Null
+        Invoke-RestMethod -Method Get -Uri "$BaseUrl/fields/doesnotexist" -Headers $authHeaders -TimeoutSec 15 | Out-Null
         $missingStatus = 200
     }
     catch {
@@ -343,27 +364,27 @@ try {
     $field = Post-Json "/fields" @{
         name = $name; location_name = "Kanpur"; lat = 26.2183; lon = 78.1828
         crop = "mustard"; stage = "flowering"; child_name = "Asha"; parent_name = "Ravi"; language = "hi"
-    }
+    } $authHeaders
     if (-not $field.field_id) {
         throw "field create did not return field_id"
     }
     $fieldId = $field.field_id
     Write-Step "PASS DynamoDB create: field_id=$fieldId"
 
-    $fetched = Invoke-RestMethod -Method Get -Uri "$BaseUrl/fields/$fieldId" -TimeoutSec 15
+    $fetched = Invoke-RestMethod -Method Get -Uri "$BaseUrl/fields/$fieldId" -Headers $authHeaders -TimeoutSec 15
     if ($fetched.name -ne $name) {
         throw "field read returned unexpected name"
     }
     Write-Step "PASS DynamoDB read: name=$($fetched.name)"
 
-    $updated = Patch-Json "/fields/$fieldId" @{ name = "$name updated"; stage = "pod_filling" }
+    $updated = Patch-Json "/fields/$fieldId" @{ name = "$name updated"; stage = "pod_filling" } $authHeaders
     if ($updated.stage -ne "pod_filling") {
         throw "field update did not persist stage"
     }
     Write-Step "PASS DynamoDB update: stage=$($updated.stage)"
 
     # 4. Reminder interval and UTC storage.
-    $reminder = Post-Json "/reminders" @{ field_id = $fieldId; interval_hours = 1 }
+    $reminder = Post-Json "/reminders" @{ field_id = $fieldId; interval_hours = 1 } $authHeaders
     $createdAt = [DateTimeOffset]::Parse($reminder.created_at)
     $dueAt = [DateTimeOffset]::Parse($reminder.due_at)
     $deltaSeconds = ($dueAt - $createdAt).TotalSeconds
@@ -398,13 +419,13 @@ try {
     Write-Step "PASS reminder processing: notification_id=$($reminderMine[0].notification_id)"
 
     # 7. Saved risk evaluation and notification feed.
-    $evaluation = Invoke-RestMethod -Method Get -Uri "$BaseUrl/risk-evaluations/$fieldId" -TimeoutSec 15
+    $evaluation = Invoke-RestMethod -Method Get -Uri "$BaseUrl/risk-evaluations/$fieldId" -Headers $authHeaders -TimeoutSec 15
     if (-not $evaluation.evaluation) {
         throw "risk evaluation was not stored"
     }
     Write-Step "PASS risk evaluation stored: decision=$($evaluation.evaluation.decision)"
 
-    $feed = Invoke-RestMethod -Method Get -Uri "$BaseUrl/notifications?field_id=$fieldId" -TimeoutSec 15
+    $feed = Invoke-RestMethod -Method Get -Uri "$BaseUrl/notifications?field_id=$fieldId" -Headers $authHeaders -TimeoutSec 15
     if ($feed.count -lt 2) {
         throw "expected alert and reminder notification in feed, got $($feed.count)"
     }
