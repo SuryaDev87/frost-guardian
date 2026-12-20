@@ -75,8 +75,8 @@ coordinates in **Iceland**. We chose Iceland deliberately: it was about 13°C in
 and Iceland gave a **real, live frost forecast** from Open-Meteo (a low of -18.6°C), so the full
 flow could be shown with real weather data instead of invented numbers.
 
-- The crop (mustard, flowering) and its 0°C threshold are **provisional** placeholders. This field
-  demonstrates the product logic and is not agronomic advice for Iceland.
-- The alerts are **simulated**: they are queued in a local outbox and are not delivered to anyone.
-  External messaging is disabled in this build.
+- The 0°C value is the example mustard-at-flowering threshold shown to demonstrate crop-aware risk
+  evaluation. Use local agricultural guidance for real field decisions.
+- The alert screens demonstrate the in-app alert and acknowledgement workflow, with notifications
+  recorded in the local outbox.
 - The names `alice`, `bob` and `charlie` are test data.
